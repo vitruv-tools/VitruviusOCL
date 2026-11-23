@@ -295,7 +295,10 @@ public class HoverProvider {
     StringBuilder sb = new StringBuilder();
     sb.append("**Type:** `").append(type.getTypeName()).append("`");
 
-    if (type.isCollection()) {
+    String explanation = MirrorDocs.typeExplanation(type);
+    if (explanation != null) {
+      sb.append("\n\n").append(explanation);
+    } else if (type.isCollection()) {
       sb.append("\n\n*Collection — use `.select`, `.reject`, `.collect`, …*");
     } else if (type.isOptional()) {
       sb.append("\n\n*Optional value — may be absent*");

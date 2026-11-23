@@ -1,6 +1,7 @@
 package tools.vitruv.dsls.vitruvocl.types;
 
 import org.eclipse.emf.ecore.EClass;
+import org.eclipse.emf.ecore.EcorePackage;
 
 /**
  * Represents a type in the OCL type system.
@@ -66,6 +67,16 @@ public abstract class Type {
 
   /** Top type in the type hierarchy - all types conform to ANY. */
   public static final Type ANY = new AnyType();
+
+  /**
+   * The type of values whose type is only known at runtime, e.g. the result of the mirror
+   * operation {@code eGet(f)} (#31): depending on {@code f} it holds data values or model elements.
+   *
+   * <p>Unlike the lenient {@link #ANY}, nothing type-dependent is allowed on it: it conforms only
+   * to itself and {@code ANY}, and the type checker requires an explicit cast ({@code
+   * oclAsType(T)}) before any type-dependent use.
+   */
+  public static final Type UNKNOWN = new UnknownType();
 
   /**
    * Sentinel value for an unbounded upper cardinality bound (OCL's {@code *}).
@@ -274,6 +285,23 @@ public abstract class Type {
     return new MetaclassType(eClass);
   }
 
+  /**
+   * Creates the type {@code Mirror(T)} of a mirror of a model element of type {@code T} (see
+   * {@link MirrorType}). A singleton {@code ¡T!} is unwrapped to {@code T} first.
+   *
+   * <p>Example: {@code mirror(comp::Port)} produces {@code Mirror(comp::Port)}
+   *
+   * @param mirroredType the type of the mirrored model element
+   * @return the mirror type
+   */
+  public static Type mirror(Type mirroredType) {
+    Type element =
+        mirroredType.isSingleton() && mirroredType.isExplicitCollectionType()
+            ? mirroredType.getElementType()
+            : mirroredType;
+    return new MirrorType(element);
+  }
+
   // ==================== OCL Multiplicity Support ====================
 
   /**
@@ -404,6 +432,34 @@ public abstract class Type {
       return meta.eClass;
     }
     return null;
+  }
+
+  /**
+   * Checks if this type is a mirror type {@code Mirror(T)} (see {@link MirrorType}).
+   *
+   * @return true if this is a mirror type
+   */
+  public boolean isMirrorType() {
+    return this instanceof MirrorType;
+  }
+
+  /**
+   * Returns the mirrored type {@code T} if this is a mirror type {@code Mirror(T)}.
+   *
+   * @return the mirrored type, or null if this is not a mirror type
+   */
+  public Type getMirroredType() {
+    return null;
+  }
+
+  /**
+   * Checks if values of this type have a statically unknown type: {@link #UNKNOWN}, or a
+   * singleton, optional or collection of it.
+   *
+   * @return true if the member type is {@link #UNKNOWN}
+   */
+  public boolean isUnknownValued() {
+    return this == UNKNOWN || this instanceof CollectionType && getElementType() == UNKNOWN;
   }
 
   // ==================== Type Conformance ====================
@@ -655,6 +711,19 @@ public abstract class Type {
     }
   }
 
+  /** Statically unknown type, see {@link #UNKNOWN}. */
+  private static class UnknownType extends Type {
+    @Override
+    public boolean isConformantTo(Type other) {
+      return other == ERROR || other == ANY || other == UNKNOWN;
+    }
+
+    @Override
+    public String getTypeName() {
+      return "Unknown";
+    }
+  }
+
   // ==================== Metaclass Type Implementation ====================
 
   /**
@@ -687,15 +756,25 @@ public abstract class Type {
 
       // Singleton metaclass conforms to base metaclass
       if (other.isSingleton() && other.getElementType() instanceof MetaclassType otherMeta) {
-        return otherMeta.eClass.isSuperTypeOf(this.eClass) || this.eClass.equals(otherMeta.eClass);
+        return conformsToEClass(otherMeta.eClass);
       }
 
       if (other instanceof MetaclassType otherMeta) {
-        // Use EClass inheritance: this conforms to other if other is a supertype
-        return otherMeta.eClass.isSuperTypeOf(this.eClass) || this.eClass.equals(otherMeta.eClass);
+        return conformsToEClass(otherMeta.eClass);
       }
 
       return false;
+    }
+
+    /**
+     * EClass inheritance: this conforms to {@code target} if it is the same class or a supertype.
+     * Every model element is an {@code ecore::EObject}, although EMF does not list {@code EObject}
+     * among the supertypes of a class.
+     */
+    private boolean conformsToEClass(EClass target) {
+      return target == EcorePackage.Literals.EOBJECT
+          || target.isSuperTypeOf(this.eClass)
+          || this.eClass.equals(target);
     }
 
     @Override
@@ -981,6 +1060,28 @@ public abstract class Type {
       return bag(ANY);
     }
 
+    if (t1.isMirrorType() && t2.isMirrorType()) {
+      return commonMirrorType(t1.getMirroredType(), t2.getMirroredType());
+    }
+
+    return ANY;
+  }
+
+  /**
+   * Common supertype of {@code Mirror(s)} and {@code Mirror(t)}: the mirror of the more general of
+   * {@code s} and {@code t} if they are related, otherwise {@code Mirror(ecore::EObject)} for two
+   * metaclasses, otherwise {@link #ANY}.
+   */
+  private static Type commonMirrorType(Type s, Type t) {
+    if (s.isConformantTo(t)) {
+      return mirror(t);
+    }
+    if (t.isConformantTo(s)) {
+      return mirror(s);
+    }
+    if (s.isMetaclassType() && t.isMetaclassType()) {
+      return mirror(metaclassType(EcorePackage.Literals.EOBJECT));
+    }
     return ANY;
   }
 

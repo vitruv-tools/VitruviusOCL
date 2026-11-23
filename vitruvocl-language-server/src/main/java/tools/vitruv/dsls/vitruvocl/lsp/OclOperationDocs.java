@@ -633,7 +633,9 @@ public final class OclOperationDocs {
             "OclAny.oclAsType(type: " + T_OCL_TYPE + ") → ¡T!",
             "Downcasts `self` to `type`, returning a singleton ¡T!. "
                 + "In OCL# everything is a collection, so the result is always a singleton "
-                + "with one element. Use `oclIsKindOf` to guard before casting.",
+                + "with one element. Use `oclIsKindOf` to guard before casting. "
+                + "Mandatory for `eGet(f)` results, whose type is only known at runtime: "
+                + "`m.eGet(f).oclAsType(String)`.",
             "A singleton ¡T! containing the cast object",
             param("type", T_OCL_TYPE, "The target metaclass (e.g. `JavaMM::Method`)")));
 
@@ -933,6 +935,9 @@ public final class OclOperationDocs {
             "T != T → " + T_BOOLEAN,
             "Inequality comparison. Works for all types including enums.",
             "`true` if the operands are not equal"));
+
+    // Linguistic navigation (#31): introspect(), element() and the mirror whitelist
+    m.putAll(MirrorDocs.operationDocs());
 
     DOCS = Collections.unmodifiableMap(m);
   }

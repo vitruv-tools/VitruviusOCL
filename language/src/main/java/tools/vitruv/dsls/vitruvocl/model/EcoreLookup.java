@@ -18,6 +18,7 @@ import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EClassifier;
 import org.eclipse.emf.ecore.EEnum;
 import org.eclipse.emf.ecore.EPackage;
+import org.eclipse.emf.ecore.EcorePackage;
 
 /**
  * Name-based lookups of {@link EClass}es and {@link EEnum}s in metamodel packages, shared by the
@@ -27,10 +28,23 @@ public final class EcoreLookup {
 
   private EcoreLookup() {}
 
-  /** Resolves a qualified name to its {@link EClass} using a name-keyed metamodel registry. */
+  /**
+   * Name under which the Ecore metamodel itself ({@code ecore::EClass}, {@code ecore::EObject}, …)
+   * is always available, also when it is not loaded explicitly.
+   */
+  public static final String ECORE_METAMODEL = "ecore";
+
+  /**
+   * Resolves a qualified name to its {@link EClass} using a name-keyed metamodel registry. The name
+   * {@value #ECORE_METAMODEL} falls back to the Ecore metamodel unless the registry has a
+   * metamodel of that name.
+   */
   public static EClass resolveEClassInRegistry(
       Map<String, EPackage> registry, String metamodelName, String className) {
     EPackage ePackage = registry.get(metamodelName);
+    if (ePackage == null && ECORE_METAMODEL.equals(metamodelName)) {
+      ePackage = EcorePackage.eINSTANCE;
+    }
     if (ePackage == null) {
       return null;
     }

@@ -60,6 +60,7 @@ class ArchitectureTest {
           new Layer("Source", "source"),
           new Layer("Model", "model"),
           new Layer("Types", "types"),
+          new Layer("Introspection", "introspection"), // mirror operation whitelist (#31)
           new Layer("SymbolTable", "symboltable"),
           new Layer("TypeChecker", "typechecker", "operations"),
           new Layer("Analysis", "analysis"),

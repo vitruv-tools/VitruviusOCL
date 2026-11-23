@@ -14,6 +14,7 @@ import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EStructuralFeature;
 import tools.vitruv.dsls.vitruvocl.VitruvOCLParser;
 import tools.vitruv.dsls.vitruvocl.common.ErrorCollector;
+import tools.vitruv.dsls.vitruvocl.model.EcoreLookup;
 import tools.vitruv.dsls.vitruvocl.model.ModelAccess;
 import tools.vitruv.dsls.vitruvocl.operations.OclOperation;
 import tools.vitruv.dsls.vitruvocl.operations.OclOperations;
@@ -169,6 +170,9 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
   /** Type rules of allInstances and the type operations, see {@link MetamodelOperationTyping}. */
   private final MetamodelOperationTyping metamodelOperations =
       new MetamodelOperationTyping(new TypingContext());
+
+  /** Type rules of linguistic navigation (mirrors), see {@link MirrorOperationTyping}. */
+  private final MirrorOperationTyping mirrors = new MirrorOperationTyping(new TypingContext());
 
   /** Type rules of the String operations, see {@link StringOperationTyping}. */
   private final StringOperationTyping strings =
@@ -1242,7 +1246,8 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
       }
     }
 
-    if (!specification.getAvailableMetamodels().contains(metamodel)) {
+    if (!specification.getAvailableMetamodels().contains(metamodel)
+        && !EcoreLookup.ECORE_METAMODEL.equals(metamodel)) {
       reportError(ctx.metamodel, "Unknown metamodel '" + metamodel + "'");
     } else {
       reportError(
@@ -1263,6 +1268,11 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
   public Type visitNavigationChainCS(VitruvOCLParser.NavigationChainCSContext ctx) {
     if (ctx.AT_PRE() != null) {
       return lifecycle.atPre(ctx);
+    }
+    // values of statically unknown type (eGet results, #31) must be cast before use
+    if (mirrors.rejectsUseOfUnknown(ctx)) {
+      nodeTypes.put(ctx, Type.ERROR);
+      return Type.ERROR;
     }
     return visit(ctx.navigationTargetCS());
   }
@@ -1373,6 +1383,18 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
    */
   private Type typeCheckPropertyAccess(
       Type receiverType, String propName, Token propertyNameToken) {
+    if (MirrorOperationTyping.isMirrorValued(receiverType)) {
+      reportError(
+          propertyNameToken,
+          "Cannot access model property '"
+              + propName
+              + "' on "
+              + receiverType
+              + ": a mirror only offers meta-level operations — use element() to return to the"
+              + " model level");
+      return Type.ERROR;
+    }
+
     // Implicit collect for collections
     if (receiverType.isCollection()) {
       Type elemType = receiverType.getElementType();
@@ -2819,6 +2841,11 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
 
   @Override
   public Type visitUnknownOpCS(VitruvOCLParser.UnknownOpCSContext ctx) {
+    // introspect(), element() and the mirror whitelist are not grammar keywords (#31)
+    java.util.Optional<Type> mirrorResult = mirrors.check(ctx);
+    if (mirrorResult.isPresent()) {
+      return mirrorResult.get();
+    }
     for (VitruvOCLParser.ExpCSContext arg : ctx.args) {
       visit(arg);
     }

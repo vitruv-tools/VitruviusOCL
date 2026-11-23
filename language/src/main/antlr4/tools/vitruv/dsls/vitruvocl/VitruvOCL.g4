@@ -168,10 +168,13 @@ navigationChainCS
     | AT_PRE
 ;
 
+// operationCall must come before propertyAccess: for 'x.op(arg)' with an operation name that is not
+// a keyword (e.g. the mirror operation 'eGet(f)', #31), ANTLR would otherwise prefer the property
+// 'op' followed by a separate parenthesized expression '(arg)'.
 navigationTargetCS
 :
-    propertyAccess             # propertyNav
-    | operationCall            # operationNav
+    operationCall              # operationNav
+    | propertyAccess           # propertyNav
     | lifecyclePredicateCS     # lifecycleNav
 ;
 

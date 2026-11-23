@@ -1,0 +1,144 @@
+/* ******************************************************************************
+ * Copyright (c) 2026 Max Oesterle
+ *
+ * This program and the accompanying materials are made available under the
+ * terms of the Eclipse Public License 2.0 which is available at
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ *
+ * Contributors:
+ *    Max Oesterle - initial API and implementation
+ *******************************************************************************/
+
+package tools.vitruv.dsls.vitruvocl.lsp;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import tools.vitruv.dsls.vitruvocl.introspection.MirrorOperation;
+import tools.vitruv.dsls.vitruvocl.introspection.MirrorOperations;
+import tools.vitruv.dsls.vitruvocl.lsp.OclOperationDocs.OperationDoc;
+import tools.vitruv.dsls.vitruvocl.lsp.OclOperationDocs.ParamDoc;
+import tools.vitruv.dsls.vitruvocl.types.Type;
+
+/**
+ * Editor documentation for linguistic navigation (#31): operation hovers for {@code introspect()},
+ * {@code element()} and the mirror whitelist, and explanatory type cards for {@code Mirror(T)} and
+ * the statically unknown result type of {@code eGet(f)}.
+ *
+ * <p>Generated from {@link MirrorOperations}, so a new whitelist entry is documented
+ * automatically.
+ */
+final class MirrorDocs {
+
+  private static final String MIRROR_INTRO =
+      "A mirror is a **read-only** view of a model element on the Ecore meta-level. It offers only"
+          + " side-effect-free `EObject` operations; model properties are not accessible on it.";
+
+  private static final String EGET_CAST =
+      "The type of the result depends on the feature `f` (an `EAttribute` yields data values, an"
+          + " `EReference` model elements) and is therefore only known at runtime. Before any"
+          + " type-dependent use you must state the expected type with `oclAsType(T)`:\n\n"
+          + "```ocl\n"
+          + "m.eGet(f).oclAsType(String)\n"
+          + "m.eGet(f).oclAsType(family::Member).firstName\n"
+          + "m.eGet(f).oclAsType(ecore::EObject).introspect()\n"
+          + "```";
+
+  private MirrorDocs() {}
+
+  /**
+   * Hover documentation for {@code introspect()}, {@code element()} and every whitelisted mirror
+   * operation, keyed by operation name.
+   *
+   * @return the documentation entries in declaration order
+   */
+  static Map<String, OperationDoc> operationDocs() {
+    Map<String, OperationDoc> docs = new LinkedHashMap<>();
+    docs.put(
+        MirrorOperations.INTROSPECT,
+        new OperationDoc(
+            "T.introspect() → Mirror(T)",
+            "Enters the Ecore meta-level: returns a mirror of the model element. "
+                + MIRROR_INTRO
+                + " Available on a mirror: "
+                + mirrorOperationList()
+                + ". Return to the model level with `element()`.",
+            "`Mirror(T)`, element-wise for collections",
+            List.of()));
+    docs.put(
+        MirrorOperations.ELEMENT,
+        new OperationDoc(
+            "Mirror(T).element() → T",
+            "Leaves the meta-level: returns the mirrored model element, so `element()` brings you"
+                + " back to the model level, where its properties can be navigated again."
+                + " `x.introspect().element()` has the type of `x`.",
+            "the model element of type `T`, element-wise for collections",
+            List.of()));
+    for (MirrorOperation op : MirrorOperations.all()) {
+      docs.put(op.name(), operationDoc(op));
+    }
+    return docs;
+  }
+
+  private static OperationDoc operationDoc(MirrorOperation op) {
+    String description = "Meta-level operation on a mirror: " + op.description() + ".";
+    if (op.resultType().isUnknownValued()) {
+      description += "\n\n" + EGET_CAST;
+    }
+    for (MirrorOperation.Refinement refinement : op.refinements()) {
+      description +=
+          "\n\n**More precise without cast:** if `"
+              + op.parameters().get(refinement.parameterIndex()).name()
+              + "` is statically `"
+              + refinement.argumentType().getTypeName()
+              + "`, the result is `"
+              + refinement.resultType().getTypeName()
+              + "` and can be used without cast (e.g. `m.eGet(r).eClass()` for `r` in"
+              + " `m.eClass().eAllReferences`).";
+    }
+    List<ParamDoc> params =
+        op.parameters().stream()
+            .map(p -> new ParamDoc(p.name(), p.type().getTypeName(), "the feature to read"))
+            .toList();
+    return new OperationDoc(
+        "Mirror(T)." + op.signature() + " → " + op.resultType().getTypeName(),
+        description,
+        "`" + op.resultType().getTypeName() + "`; mirrors are mapped element-wise",
+        params);
+  }
+
+  /**
+   * Explanatory type card for mirror-valued and unknown-valued types.
+   *
+   * @param type the type to describe
+   * @return the Markdown card body after the type line, or null for other types
+   */
+  static String typeExplanation(Type type) {
+    if (type.isUnknownValued()) {
+      return "*The type of these values is only known at runtime (e.g. the result of"
+          + " `eGet(f)`).* Cast with `oclAsType(T)` before any type-dependent use, e.g."
+          + " `m.eGet(f).oclAsType(String)`.\n\n**Allowed without cast:** "
+          + MirrorOperations.typeIndependentOperations().stream()
+              .map(name -> "`" + name + "()`")
+              .collect(Collectors.joining(", "));
+    }
+    if (type.getElementType().isMirrorType()) {
+      return MIRROR_INTRO
+          + "\n\n**Meta-level operations:** "
+          + mirrorOperationList()
+          + "\n\nUse `element()` to return to the model level.";
+    }
+    return null;
+  }
+
+  private static String mirrorOperationList() {
+    String ops =
+        MirrorOperations.all().stream()
+            .map(op -> "`" + op.signature() + "`")
+            .collect(Collectors.joining(", "));
+    return ops + ", `" + MirrorOperations.ELEMENT + "()`";
+  }
+}

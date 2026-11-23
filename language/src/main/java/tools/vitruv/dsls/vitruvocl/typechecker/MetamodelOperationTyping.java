@@ -155,6 +155,10 @@ final class MetamodelOperationTyping {
     if (from == Type.ERROR || to == Type.ERROR || from == Type.ANY || to == Type.ANY) {
       return true;
     }
+    if (from == Type.UNKNOWN) {
+      // the result of eGet(f) (#31): its type is only known at runtime, so any cast may succeed
+      return true;
+    }
     if (from.isMetaclassType() && to.isMetaclassType()) {
       return true;
     }
