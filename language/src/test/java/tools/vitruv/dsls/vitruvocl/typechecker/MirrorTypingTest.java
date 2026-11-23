@@ -77,6 +77,13 @@ class MirrorTypingTest {
       return this;
     }
 
+    Checked assertSuggestion(String expected) {
+      assertTrue(
+          errors.stream().anyMatch(e -> expected.equals(e.getSuggestion())),
+          "no error with suggestion '" + expected + "' in " + messages());
+      return this;
+    }
+
     Checked assertErrorContaining(String... fragments) {
       boolean found =
           errors.stream()
@@ -369,6 +376,34 @@ class MirrorTypingTest {
     void atPreBeforeIntrospectIsAccepted() {
       check("family::Family", "post", "self.father@pre.introspect().eClass().name == \"x\"")
           .assertNoErrors();
+    }
+  }
+
+  // ==================== Quick-fix suggestions ====================
+
+  @Nested
+  class Suggestions {
+
+    @Test
+    void metaOperationOnModelElementSuggestsIntrospect() {
+      member("self.eClass()").assertSuggestion("introspect().eClass");
+    }
+
+    @Test
+    void propertyOnMirrorSuggestsElement() {
+      member("self.introspect().firstName").assertSuggestion("element().firstName");
+    }
+
+    @Test
+    void misspelledMirrorOperationSuggestsClosestWhitelistName() {
+      member("self.introspect().eContent()")
+          .assertErrorContaining("eContent")
+          .assertSuggestion("eContents");
+    }
+
+    @Test
+    void misspelledIntrospectIsSuggested() {
+      member("self.introspec()").assertErrorContaining("introspect").assertSuggestion("introspect");
     }
   }
 

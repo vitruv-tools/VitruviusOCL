@@ -1391,7 +1391,8 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
               + "' on "
               + receiverType
               + ": a mirror only offers meta-level operations — use element() to return to the"
-              + " model level");
+              + " model level",
+          "element()." + propName);
       return Type.ERROR;
     }
 

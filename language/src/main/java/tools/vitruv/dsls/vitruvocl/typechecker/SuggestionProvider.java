@@ -13,10 +13,12 @@
 
 package tools.vitruv.dsls.vitruvocl.typechecker;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import tools.vitruv.dsls.vitruvocl.common.EditDistance;
+import tools.vitruv.dsls.vitruvocl.introspection.MirrorOperations;
 import tools.vitruv.dsls.vitruvocl.operations.OclOperations;
 
 /**
@@ -26,10 +28,21 @@ import tools.vitruv.dsls.vitruvocl.operations.OclOperations;
  */
 final class SuggestionProvider {
 
-  /** All operation names known to VitruvOCL, from the shared {@link OclOperations} catalog. */
-  private static final List<String> KNOWN_OPERATIONS = OclOperations.names();
+  /**
+   * All operation names known to VitruvOCL: the shared {@link OclOperations} catalog plus the
+   * linguistic-navigation operations ({@link MirrorOperations}: {@code introspect}, {@code element}
+   * and the mirror whitelist), which are not grammar keywords.
+   */
+  private static final List<String> KNOWN_OPERATIONS = knownOperations();
 
   private SuggestionProvider() {}
+
+  private static List<String> knownOperations() {
+    List<String> names = new ArrayList<>(OclOperations.names());
+    names.add(MirrorOperations.INTROSPECT);
+    names.addAll(MirrorOperations.mirrorOperationNames());
+    return List.copyOf(names);
+  }
 
   /**
    * Case-insensitive edit distance between a typed name and a candidate.

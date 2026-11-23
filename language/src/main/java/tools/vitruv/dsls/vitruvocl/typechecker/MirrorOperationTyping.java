@@ -176,14 +176,18 @@ final class MirrorOperationTyping {
     String name = ctx.opName.getText();
     Optional<MirrorOperation> operation = MirrorOperations.lookup(name);
     if (operation.isEmpty()) {
+      List<String> available = MirrorOperations.mirrorOperationNames();
+      String close = SuggestionProvider.closeMatch(name, available);
       context.error(
           ctx.opName,
           "Operation '"
               + name
               + "' is not available on "
               + receiver
+              + (close != null ? " — did you mean '" + close + "'?" : "")
               + ": mirrors are read-only and offer only "
-              + String.join(", ", MirrorOperations.mirrorOperationNames()));
+              + String.join(", ", available),
+          close);
       return Type.ERROR;
     }
     MirrorOperation op = operation.get();
@@ -204,7 +208,8 @@ final class MirrorOperationTyping {
             + receiver
             + " — call introspect() first, e.g. 'x.introspect()."
             + name
-            + "(…)'");
+            + "(…)'",
+        "introspect()." + name);
     return Type.ERROR;
   }
 

@@ -458,6 +458,8 @@ public class CompletionProvider {
       item.setInsertTextFormat(InsertTextFormat.Snippet);
       items.add(item);
     }
+    // Linguistic navigation (#31): enter the Ecore meta-level
+    items.add(MirrorCompletions.introspectItem());
 
     return items;
   }
@@ -671,8 +673,24 @@ public class CompletionProvider {
     while (node != null) {
       Type type = nodeTypes.get(node);
       if (type != null) {
+        // eGet(f) results (#31): cast first, only cast-free operations otherwise
+        if (type.isUnknownValued()) {
+          return MirrorCompletions.unknownValueItems(collectionOpItems());
+        }
+        // Mirrors (#31): meta-level operations, element-wise for collections of mirrors
+        if (MirrorCompletions.isMirrorValued(type)) {
+          List<CompletionItem> items = MirrorCompletions.mirrorOperationItems();
+          if (type.isCollection()) {
+            items.addAll(collectionOpItems());
+          }
+          return items;
+        }
         if (type.isCollection()) {
-          return collectionOpItems();
+          List<CompletionItem> items = collectionOpItems();
+          if (type.getElementType().isMetaclassType()) {
+            items.add(MirrorCompletions.introspectItem());
+          }
+          return items;
         }
         // Singleton metaclass type — offer its structural features.
         if (type.isMetaclassType() && type.getEClass() != null) {

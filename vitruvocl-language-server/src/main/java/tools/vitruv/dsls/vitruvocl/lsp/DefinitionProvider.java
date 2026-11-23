@@ -66,6 +66,14 @@ public class DefinitionProvider {
         if (type.isMetaclassType() && type.getEClass() != null) {
           return locationFor(type.getEClass());
         }
+        // Mirror(T) (#31), also optional/collection of mirrors: jump to the mirrored class T
+        Type mirror = type.isMirrorType() ? type : type.getElementType();
+        if (mirror.isMirrorType()) {
+          Type mirrored = mirror.getMirroredType();
+          if (mirrored.isMetaclassType() && mirrored.getEClass() != null) {
+            return locationFor(mirrored.getEClass());
+          }
+        }
         return null; // first annotation found but not a metaclass — stop searching
       }
       current = current.getParent();

@@ -246,6 +246,11 @@
                     "match": "\\b(allInstances|oclIsKindOf|oclIsTypeOf|oclAsType|oclIsNew|oclIsUndefined|oclIsInvalid)\\b"
                 },
                 {
+                    "comment": "Linguistic navigation (#31): enter/leave the Ecore meta-level and the read-only mirror operations — keep in sync with MirrorOperations",
+                    "name": "support.function.meta.vitruvocl",
+                    "match": "\\b(introspect|element|eClass|eContainer|eContents|eAllContents|eContainingFeature|eGet)\\b(?=\\s*\\()"
+                },
+                {
                     "comment": "Object-lifecycle predicates — post-block only (see @pre above)",
                     "name": "support.function.ocl.vitruvocl",
                     "match": "\\b(OCLisNew|OCLisModified|OCLisDeleted)\\b"
