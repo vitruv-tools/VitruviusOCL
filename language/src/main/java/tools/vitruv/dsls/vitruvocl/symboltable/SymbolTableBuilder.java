@@ -255,12 +255,27 @@ public class SymbolTableBuilder extends AbstractPhaseVisitor<Void> {
               PHASE_TAG);
         }
       } else if (ctx.contextName != null) {
+        String ambiguity = symbolTable.ambiguityOf(ctx.contextName.getText());
         errors.add(
             ctx.contextName,
-            "Unknown context type '" + ctx.contextName.getText() + "'",
+            ambiguity != null
+                ? ambiguity
+                : "Unknown context type '" + ctx.contextName.getText() + "'",
             ErrorSeverity.ERROR,
             PHASE_TAG);
       }
+      return null;
+    }
+
+    if (contextType.isEnumType()) {
+      errors.add(
+          ctx.getStart().getLine(),
+          ctx.getStart().getCharPositionInLine(),
+          "Enumeration '"
+              + contextType.getTypeName()
+              + "' cannot be a context type: a context must be a class",
+          ErrorSeverity.ERROR,
+          PHASE_TAG);
       return null;
     }
 

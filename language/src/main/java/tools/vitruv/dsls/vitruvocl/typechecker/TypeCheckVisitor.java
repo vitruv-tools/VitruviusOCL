@@ -317,7 +317,7 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
       return Type.ERROR;
     }
 
-    if (contextType == null) {
+    if (contextType == null || contextType.isEnumType()) {
       return Type.ERROR; // Pass 1 already reported a precise error for this token
     }
 
@@ -1221,28 +1221,17 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
     if (eClass != null) {
       Type metaclassType = Type.metaclassType(eClass);
       nodeTypes.put(ctx, metaclassType);
-      receiverStack.push(metaclassType);
-      Type currentType = metaclassType;
-      for (VitruvOCLParser.NavigationChainCSContext nav : ctx.navigationChainCS()) {
-        currentType = visit(nav);
-        nodeTypes.put(nav, currentType);
-        receiverStack.pop();
-        receiverStack.push(currentType);
-      }
-      if (!ctx.navigationChainCS().isEmpty()) {
-        receiverStack.pop();
-      }
-      return currentType;
+      return typeNavigationChain(ctx, metaclassType);
     }
 
-    // Second try: Enum literal (EnumName::LiteralName)
+    // Second try: Enum literal (EnumName::LiteralName), possibly navigated (Color::RED.op())
     org.eclipse.emf.ecore.EEnum eEnum = specification.resolveEEnum(metamodel);
     if (eEnum != null) {
       org.eclipse.emf.ecore.EEnumLiteral literal = eEnum.getEEnumLiteral(className);
       if (literal != null) {
         Type enumType = Type.enumType(eEnum);
         nodeTypes.put(ctx, enumType);
-        return enumType;
+        return typeNavigationChain(ctx, enumType);
       }
     }
 
@@ -1254,6 +1243,25 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
           ctx.className, "Unknown class '" + className + "' in metamodel '" + metamodel + "'");
     }
     return Type.ERROR;
+  }
+
+  /**
+   * Types the navigation chain of a qualified name, starting from {@code baseType}.
+   *
+   * @return the type after the last step, {@code baseType} for an empty chain
+   */
+  private Type typeNavigationChain(VitruvOCLParser.PrefixedQualifiedContext ctx, Type baseType) {
+    Type currentType = baseType;
+    for (VitruvOCLParser.NavigationChainCSContext nav : ctx.navigationChainCS()) {
+      receiverStack.push(currentType);
+      try {
+        currentType = visit(nav);
+      } finally {
+        receiverStack.pop();
+      }
+      nodeTypes.put(nav, currentType);
+    }
+    return currentType;
   }
 
   // ==================== Navigation ====================

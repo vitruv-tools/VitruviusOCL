@@ -1147,6 +1147,16 @@ public abstract class Type {
   }
 
   /**
+   * Returns the EEnum of an enumeration type.
+   *
+   * @param type the type
+   * @return the EEnum, or null if {@code type} is no enumeration type
+   */
+  public static org.eclipse.emf.ecore.EEnum enumEEnum(Type type) {
+    return type instanceof EnumType enumType ? enumType.getEEnum() : null;
+  }
+
+  /**
    * Checks structural equality of types.
    *
    * <p>Two types are equal if they have the same name, and for collection types, the same

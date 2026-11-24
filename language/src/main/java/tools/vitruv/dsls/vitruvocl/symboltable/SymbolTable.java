@@ -120,7 +120,21 @@ public interface SymbolTable {
    * corresponding {@link Type} representations.
    *
    * @param typeName the name of the type
-   * @return the corresponding {@link Type}, or {@code null} if not found
+   * @return the corresponding {@link Type}, or {@code null} if not found or ambiguous (see {@link
+   *     #ambiguityOf})
    */
   Type lookupType(String typeName);
+
+  /**
+   * Explains why an unqualified type name is ambiguous: it names an enumeration and a class, or
+   * several enumerations, in the loaded metamodels. {@link #lookupType} resolves no ambiguous name,
+   * so that it never binds silently to one of the candidates.
+   *
+   * @param typeName the type name
+   * @return an error message that lists the candidates and asks to qualify the name, or {@code
+   *     null} if the name is not ambiguous
+   */
+  default String ambiguityOf(String typeName) {
+    return null;
+  }
 }

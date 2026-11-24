@@ -122,17 +122,20 @@ final class StringOperationEvaluation {
       return Value.of(List.of(), Type.STRING);
     }
 
-    int start = ((OCLElement.IntValue) startVal.getElements().get(0)).value();
-    int end = ((OCLElement.IntValue) endVal.getElements().get(0)).value();
+    // bounds that are no integers fail here, see ErrorFreeAnalysis; long bounds beyond any
+    // string's length are simply out of bounds
+    long start = ((OCLElement.IntValue) startVal.getElements().get(0)).value();
+    long end = ((OCLElement.IntValue) endVal.getElements().get(0)).value();
 
     List<OCLElement> results = new ArrayList<>();
     for (OCLElement elem : receiver.getElements()) {
       if (elem instanceof OCLElement.StringValue(String str)) {
-        int javaStart = start - 1;
-        int javaEnd = end;
+        long javaStart = start - 1;
+        long javaEnd = end;
 
         if (javaStart >= 0 && javaEnd <= str.length() && javaStart < javaEnd) {
-          results.add(new OCLElement.StringValue(str.substring(javaStart, javaEnd)));
+          results.add(
+              new OCLElement.StringValue(str.substring((int) javaStart, (int) javaEnd)));
         }
       }
     }
@@ -262,7 +265,7 @@ final class StringOperationEvaluation {
   /**
    * Evaluates the {@code toInteger()} conversion operation on a String receiver.
    *
-   * <p>Parses the receiver string as a decimal integer using {@link Integer#parseInt}, trimming
+   * <p>Parses the receiver string as a decimal integer using {@link Long#parseLong}, trimming
    * leading and trailing whitespace before parsing. The result is returned as an {@code INTEGER}
    * singleton.
    *
@@ -283,7 +286,7 @@ final class StringOperationEvaluation {
       return Value.empty(Type.INTEGER);
     }
     try {
-      return Value.intValue(Integer.parseInt(str.trim()));
+      return Value.intValue(Long.parseLong(str.trim()));
     } catch (NumberFormatException e) {
       return Value.empty(Type.INTEGER); // unparsable: "no object", like div by zero
     }

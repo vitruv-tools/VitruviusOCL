@@ -635,7 +635,9 @@ public final class OclOperationDocs {
                 + "In OCL# everything is a collection, so the result is always a singleton "
                 + "with one element. Use `oclIsKindOf` to guard before casting. "
                 + "Mandatory for `eGet(f)` results, whose type is only known at runtime: "
-                + "`m.eGet(f).oclAsType(String)`.",
+                + "`m.eGet(f).oclAsType(String)` (checked: values of another type are"
+                + " dropped; cast enum values to their enumeration, e.g."
+                + " `oclAsType(Color)`).",
             "A singleton ¡T! containing the cast object",
             param("type", T_OCL_TYPE, "The target metaclass (e.g. `JavaMM::Method`)")));
 

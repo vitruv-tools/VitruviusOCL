@@ -47,7 +47,7 @@ class ValueLazyTest {
   }
 
   private static int intOf(OCLElement e) {
-    return ((OCLElement.IntValue) e).value();
+    return Math.toIntExact(((OCLElement.IntValue) e).value());
   }
 
   /** Counts every element actually pulled (every {@code next()} call) across all traversals. */

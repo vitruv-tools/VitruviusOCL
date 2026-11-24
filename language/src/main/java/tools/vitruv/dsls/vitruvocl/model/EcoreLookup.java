@@ -92,6 +92,25 @@ public final class EcoreLookup {
     return null;
   }
 
+  /**
+   * Resolves an {@link EEnum} by name in the metamodel {@code metamodelName} of a name-keyed
+   * registry (and its subpackages).
+   */
+  public static EEnum resolveEEnumInRegistry(
+      Map<String, EPackage> registry, String metamodelName, String enumName) {
+    EPackage ePackage = registry.get(metamodelName);
+    return ePackage == null ? null : resolveEEnumInPackage(ePackage, enumName);
+  }
+
+  /** The top-level package that (transitively) contains {@code classifier}. */
+  public static EPackage rootPackage(EClassifier classifier) {
+    EPackage ePackage = classifier.getEPackage();
+    while (ePackage.getESuperPackage() != null) {
+      ePackage = ePackage.getESuperPackage();
+    }
+    return ePackage;
+  }
+
   /** Resolves an {@link EEnum} by name within an {@link EPackage} and its subpackages. */
   public static EEnum resolveEEnumInPackage(EPackage ePackage, String enumName) {
     for (EClassifier classifier : ePackage.getEClassifiers()) {

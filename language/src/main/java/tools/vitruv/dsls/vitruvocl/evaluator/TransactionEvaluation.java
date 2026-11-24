@@ -79,14 +79,14 @@ final class TransactionEvaluation {
             transaction.getPreStateMultiValue(instance, feature, currentValues);
         for (Object v : preValues) {
           if (v != null) {
-            results.add(NavigationEvaluation.wrap(v));
+            results.add(NavigationEvaluation.wrap(v, feature));
           }
         }
       } else {
         Object currentVal = instance.eGet(feature);
         Object preVal = transaction.getPreStateSingleValue(instance, feature, currentVal);
         if (preVal != null) {
-          results.add(NavigationEvaluation.wrap(preVal));
+          results.add(NavigationEvaluation.wrap(preVal, feature));
         }
       }
     }
@@ -181,7 +181,7 @@ final class TransactionEvaluation {
         return false;
       }
       if (!OCLElement.semanticEquals(
-          NavigationEvaluation.wrap(actualRaw), expectedValue.getElements().get(0))) {
+          NavigationEvaluation.wrap(actualRaw, feature), expectedValue.getElements().get(0))) {
         return false;
       }
     }

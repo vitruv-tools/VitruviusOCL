@@ -174,8 +174,10 @@ class AuditFollowUpRegressionTest extends DummyTestSpecification {
 
     @Test
     void roundingOutsideTheIntegerRangeIsUndefined() {
-      assertSize(compile("3000000000.5.round()"), 0);
-      assertSize(compile("10000000000.5.floor()"), 0);
+      // Integer is 64 bits wide: only values beyond 2^63 are undefined
+      assertSize(compile("10000000000000000000.5.round()"), 0);
+      assertSize(compile("20000000000000000000.5.floor()"), 0);
+      assertSingleInt(compile("3000000000.5.floor()"), 3000000000L);
     }
 
     @Test

@@ -130,7 +130,7 @@ public abstract class DummyTestSpecification {
    * @param result The evaluated collection value
    * @param expected The expected integer value
    */
-  protected void assertSingleInt(Value result, int expected) {
+  protected void assertSingleInt(Value result, long expected) {
     assertEquals(1, result.size(), "Expected singleton result");
     assertEquals(
         expected,
@@ -215,9 +215,10 @@ public abstract class DummyTestSpecification {
    */
   protected void assertCollection(Value result, int... expected) {
     assertEquals(expected.length, result.size(), "Collection size mismatch");
-    List<Integer> actual =
+    List<Long> actual =
         result.getElements().stream().map(e -> ((OCLElement.IntValue) e).value()).sorted().toList();
-    List<Integer> expectedList = java.util.Arrays.stream(expected).boxed().sorted().toList();
+    List<Long> expectedList =
+        java.util.Arrays.stream(expected).mapToLong(i -> i).boxed().sorted().toList();
     assertEquals(expectedList, actual, "Collection content mismatch");
   }
 

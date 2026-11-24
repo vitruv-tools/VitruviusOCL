@@ -15,6 +15,7 @@ package tools.vitruv.dsls.vitruvocl.compiler;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.eclipse.emf.common.util.Enumerator;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EStructuralFeature;
 import tools.vitruv.change.atomic.EChange;
@@ -162,13 +163,20 @@ public final class ConstraintEvaluations {
                 Warning.WarningType.DUPLICATE_CONSTRAINT, "Constraint specified multiple times")));
   }
 
+  /**
+   * A short label of a violating element for the violation message: its class and the first (up to
+   * three) set single-valued scalar attributes, e.g. {@code Thing(name="t1", size="5000000000",
+   * color="RED")}. Every scalar value counts — strings, booleans, characters, all numbers ({@code
+   * EInt}, {@code ELong}, {@code EShort}, {@code EByte}, {@code EFloat}, {@code EDouble}, {@code
+   * EBigInteger}, {@code EBigDecimal}) and enum values (by literal name).
+   */
   private static String describeInstance(EObject instance) {
     StringBuilder sb = new StringBuilder(instance.eClass().getName()).append("(");
     List<String> parts = new ArrayList<>();
     for (EStructuralFeature feature : instance.eClass().getEAllStructuralFeatures()) {
       if (!feature.isMany()) {
-        Object value = instance.eGet(feature);
-        if (value instanceof String || value instanceof Integer || value instanceof Boolean) {
+        String value = scalarLabel(instance.eGet(feature));
+        if (value != null) {
           parts.add(feature.getName() + "=\"" + value + "\"");
         }
       }
@@ -178,6 +186,20 @@ public final class ConstraintEvaluations {
     }
     sb.append(String.join(", ", parts)).append(")");
     return sb.toString();
+  }
+
+  /** The label of a scalar attribute value, or {@code null} for references and unset values. */
+  private static String scalarLabel(Object value) {
+    if (value instanceof Enumerator enumerator) {
+      return enumerator.getName(); // EEnumLiteral (dynamic models) and generated enums alike
+    }
+    if (value instanceof String
+        || value instanceof Number
+        || value instanceof Boolean
+        || value instanceof Character) {
+      return value.toString();
+    }
+    return null;
   }
 
   private static String formatViolationBlock(

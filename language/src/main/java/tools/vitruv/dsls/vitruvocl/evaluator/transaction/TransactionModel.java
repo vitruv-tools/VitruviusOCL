@@ -15,9 +15,13 @@ package tools.vitruv.dsls.vitruvocl.evaluator.transaction;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.eclipse.emf.ecore.EObject;
+import org.eclipse.emf.ecore.EReference;
 import org.eclipse.emf.ecore.EStructuralFeature;
+import tools.vitruv.change.atomic.AdditiveEChange;
 import tools.vitruv.change.atomic.EChange;
+import tools.vitruv.change.atomic.SubtractiveEChange;
 import tools.vitruv.change.atomic.eobject.CreateEObject;
 import tools.vitruv.change.atomic.eobject.DeleteEObject;
 import tools.vitruv.change.atomic.feature.FeatureEChange;
@@ -141,6 +145,7 @@ public final class TransactionModel {
   public List<Object> getPreStateMultiValue(
       EObject obj, EStructuralFeature feature, List<Object> currentValues) {
     List<Object> result = new ArrayList<>(currentValues);
+    boolean deleted = wasDeleted(obj);
     for (int i = changes.size() - 1; i >= 0; i--) {
       EChange<EObject> c = changes.get(i);
       if (c instanceof InsertInListEChange<?, ?, ?> ic
@@ -154,11 +159,61 @@ public final class TransactionModel {
       } else if (c instanceof RemoveFromListEChange<?, ?, ?> rc
           && (Object) rc.getAffectedElement() == obj
           && rc.getAffectedFeature() == feature) {
+        if (deleted && result.contains(rc.getOldValue())) {
+          // The removal never happened in memory: deleting an element records the removal of each
+          // of its children and values, while the deleted element keeps holding them.
+          continue;
+        }
         int idx = ((UpdateSingleListEntryEChange<?, ?>) rc).getIndex();
         int insertAt = Math.max(0, Math.min(idx, result.size()));
         result.add(insertAt, rc.getOldValue());
       }
     }
     return result;
+  }
+
+  /**
+   * Where an element was contained: its container and the containment reference that holds it.
+   *
+   * @param container the containing element
+   * @param feature the containment reference of {@code container} that holds the element
+   */
+  public record Containment(EObject container, EReference feature) {}
+
+  /**
+   * Reconstructs where {@code obj} was contained at transaction start, for {@code
+   * m.eContainer()@pre} and {@code m.eContainingFeature()@pre}.
+   *
+   * <p>The first change of this transaction that moves {@code obj} decides: if it removes {@code
+   * obj} from a containment reference (or replaces it there), that reference held it before; if it
+   * inserts {@code obj} into a containment reference or adds or removes it as a resource root,
+   * {@code obj} was not contained before. Without such a change the current containment is the
+   * pre-state one.
+   *
+   * @param obj the element
+   * @return the pre-state containment, or empty if {@code obj} was not contained (a root or new)
+   */
+  public Optional<Containment> getPreStateContainment(EObject obj) {
+    for (EChange<EObject> c : changes) {
+      if (c instanceof RemoveRootEObject<?> re && (Object) re.getOldValue() == obj
+          || c instanceof InsertRootEObject<?> ie && (Object) ie.getNewValue() == obj) {
+        return Optional.empty();
+      }
+      if (c instanceof FeatureEChange<?, ?> fc
+          && fc.getAffectedFeature() instanceof EReference reference
+          && reference.isContainment()) {
+        if (c instanceof SubtractiveEChange<?, ?> removal
+            && (Object) removal.getOldValue() == obj) {
+          return Optional.of(new Containment((EObject) fc.getAffectedElement(), reference));
+        }
+        if (c instanceof AdditiveEChange<?, ?> addition && (Object) addition.getNewValue() == obj) {
+          return Optional.empty();
+        }
+      }
+    }
+    EObject container = obj.eContainer();
+    return container == null
+        ? Optional.empty()
+        : Optional.of(new Containment(container, obj.eContainmentFeature()));
   }
 }

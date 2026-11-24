@@ -13,7 +13,17 @@
 
 package tools.vitruv.dsls.vitruvocl.symboltable;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Set;
 import org.eclipse.emf.ecore.EClass;
+import org.eclipse.emf.ecore.EClassifier;
+import org.eclipse.emf.ecore.EEnum;
+import org.eclipse.emf.ecore.EPackage;
+import tools.vitruv.dsls.vitruvocl.model.EcoreLookup;
 import tools.vitruv.dsls.vitruvocl.model.ModelAccess;
 import tools.vitruv.dsls.vitruvocl.types.Type;
 
@@ -137,7 +147,18 @@ public class SymbolTableImpl implements SymbolTable {
         if (eClass != null) {
           return Type.metaclassType(eClass);
         }
+        // Qualified enumeration (Metamodel::Enum), e.g. oclAsType(pal::Color)
+        EEnum eEnum = wrapper.resolveEEnum(parts[0], parts[1]);
+        if (eEnum != null) {
+          return Type.enumType(eEnum);
+        }
       }
+    }
+
+    // An ambiguous short name (enumeration vs. class, or two enumerations) resolves to nothing:
+    // binding it to the first candidate would silently change the meaning of the constraint
+    if (ambiguityOf(typeName) != null) {
+      return null;
     }
 
     // 3. Unqualified type registered in the global scope (e.g., via SymbolTableBuilder)
@@ -153,6 +174,71 @@ public class SymbolTableImpl implements SymbolTable {
       return Type.metaclassType(eClass);
     }
 
+    // 5. Unqualified enumeration, named like in its literals (Enum::LITERAL), e.g. oclAsType(Color)
+    if (!typeName.contains("::")) {
+      EEnum eEnum = wrapper.resolveEEnum(typeName);
+      if (eEnum != null) {
+        return Type.enumType(eEnum);
+      }
+    }
+
     return null;
+  }
+
+  @Override
+  public String ambiguityOf(String typeName) {
+    if (typeName.contains("::")
+        || Type.fromPrimitiveTypeName(typeName) != null
+        || globalScope.resolveType(typeName) != null) {
+      return null; // qualified, primitive or explicitly registered: never ambiguous
+    }
+    List<EClassifier> candidates = shortNameCandidates(typeName);
+    boolean namesAnEnumeration = candidates.stream().anyMatch(EEnum.class::isInstance);
+    if (candidates.size() < 2 || !namesAnEnumeration) {
+      return null; // equally named classes keep resolving to the first one, as before
+    }
+    // registry order is arbitrary: sort for a stable message and suggestion
+    candidates.sort(Comparator.comparing(SymbolTableImpl::qualifiedName));
+    List<String> described = new ArrayList<>();
+    for (EClassifier candidate : candidates) {
+      described.add(
+          (candidate instanceof EEnum ? "enumeration " : "class ") + qualifiedName(candidate));
+    }
+    return "Ambiguous type name '"
+        + typeName
+        + "': it names "
+        + String.join(" and ", described)
+        + " — qualify it, e.g. '"
+        + qualifiedName(candidates.get(0))
+        + "'";
+  }
+
+  /** Every class and enumeration named {@code shortName} in the loaded metamodels, once each. */
+  private List<EClassifier> shortNameCandidates(String shortName) {
+    Set<EPackage> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+    List<EClassifier> candidates = new ArrayList<>();
+    for (EPackage ePackage : wrapper.metamodelPackages()) {
+      collectCandidates(ePackage, shortName, visited, candidates);
+    }
+    return candidates;
+  }
+
+  private static void collectCandidates(
+      EPackage ePackage, String shortName, Set<EPackage> visited, List<EClassifier> candidates) {
+    if (!visited.add(ePackage)) {
+      return;
+    }
+    EClassifier classifier = ePackage.getEClassifier(shortName);
+    if ((classifier instanceof EClass || classifier instanceof EEnum)
+        && candidates.stream().noneMatch(c -> c == classifier)) {
+      candidates.add(classifier);
+    }
+    for (EPackage subPackage : ePackage.getESubpackages()) {
+      collectCandidates(subPackage, shortName, visited, candidates);
+    }
+  }
+
+  private static String qualifiedName(EClassifier classifier) {
+    return EcoreLookup.rootPackage(classifier).getName() + "::" + classifier.getName();
   }
 }

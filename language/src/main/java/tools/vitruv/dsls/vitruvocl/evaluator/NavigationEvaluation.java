@@ -13,12 +13,16 @@
 
 package tools.vitruv.dsls.vitruvocl.evaluator;
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.function.Function;
+import org.eclipse.emf.common.util.Enumerator;
+import org.eclipse.emf.ecore.EEnum;
 import org.eclipse.emf.ecore.EEnumLiteral;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EStructuralFeature;
@@ -38,15 +42,21 @@ final class NavigationEvaluation {
 
   private final OperationEvaluationContext context;
   private final TransactionEvaluation transactions;
+  private final MirrorOperationEvaluation mirrors;
 
-  NavigationEvaluation(OperationEvaluationContext context, TransactionEvaluation transactions) {
+  NavigationEvaluation(
+      OperationEvaluationContext context,
+      TransactionEvaluation transactions,
+      MirrorOperationEvaluation mirrors) {
     this.context = context;
     this.transactions = transactions;
+    this.mirrors = mirrors;
   }
 
   /**
-   * Applies a navigation chain to {@code receiver}. A property step immediately followed by
-   * {@code @pre} reads the transaction's pre-state; the {@code @pre} step itself is consumed by it.
+   * Applies a navigation chain to {@code receiver}. A property step or a meta-level step
+   * ({@code introspect()}, a mirror operation) immediately followed by {@code @pre} reads the
+   * transaction's pre-state; the {@code @pre} step itself is consumed by it.
    *
    * @param navChain the navigation steps
    * @param receiver the value the first step is applied to
@@ -60,14 +70,28 @@ final class NavigationEvaluation {
         continue;
       }
       boolean nextIsAtPre = i + 1 < navChain.size() && navChain.get(i + 1).AT_PRE() != null;
+      VitruvOCLParser.UnknownOpCSContext metaStep = nextIsAtPre ? metaLevelStep(nav) : null;
       if (nextIsAtPre
           && nav.navigationTargetCS() instanceof VitruvOCLParser.PropertyNavContext propNav) {
         currentValue = transactions.preStateProperty(propNav, currentValue);
+      } else if (metaStep != null) {
+        currentValue = mirrors.evaluate(metaStep, currentValue, true);
       } else {
         currentValue = step(nav, currentValue);
       }
     }
     return currentValue;
+  }
+
+  /** The meta-level operation call of {@code nav} (#32), or {@code null} for any other step. */
+  private static VitruvOCLParser.UnknownOpCSContext metaLevelStep(
+      VitruvOCLParser.NavigationChainCSContext nav) {
+    if (nav.navigationTargetCS() instanceof VitruvOCLParser.OperationNavContext op
+        && op.operationCall() instanceof VitruvOCLParser.UnknownOperationContext call
+        && MirrorOperationEvaluation.handles(call.unknownOpCS())) {
+      return call.unknownOpCS();
+    }
+    return null;
   }
 
   /** Evaluates one navigation step on {@code receiver}, dispatching on the step's target. */
@@ -169,12 +193,33 @@ final class NavigationEvaluation {
       // on iteration for EReference features exactly as it did before - this only changes *when*
       // elements are pulled from it, not *how* each one is obtained or wrapped.
       List<?> list = (List<?>) value;
-      return new SkipNullMappingIterator(list.iterator());
+      return new SkipNullMappingIterator(list.iterator(), feature);
     }
     if (value == null) {
       return Collections.emptyIterator(); // unset optional attribute → ?T? = []
     }
-    return List.of(wrap(value)).iterator();
+    return List.of(wrap(value, feature)).iterator();
+  }
+
+  /**
+   * Wraps a raw value of {@code feature} like {@link #wrap(Object)}, and additionally maps the Java
+   * {@link Enumerator} that generated models store for an {@code EEnum} attribute to its {@link
+   * EEnumLiteral}, so that enum values behave alike for generated and dynamic models.
+   *
+   * @param value the raw Java value returned by {@code EObject.eGet(feature)}
+   * @param feature the feature the value was read from
+   * @return the corresponding {@link OCLElement}
+   */
+  static OCLElement wrap(Object value, EStructuralFeature feature) {
+    if (feature.getEType() instanceof EEnum eEnum
+        && value instanceof Enumerator enumerator
+        && !(value instanceof EEnumLiteral)) {
+      EEnumLiteral literal = eEnum.getEEnumLiteral(enumerator.getName());
+      if (literal != null) {
+        return new OCLElement.EnumValue(literal);
+      }
+    }
+    return wrap(value);
   }
 
   /**
@@ -184,7 +229,11 @@ final class NavigationEvaluation {
    *
    * <ul>
    *   <li>{@link String} → {@link OCLElement.StringValue}
-   *   <li>{@link Integer} → {@link OCLElement.IntValue}
+   *   <li>{@link Integer}, {@link Long}, {@link Short}, {@link Byte} → {@link OCLElement.IntValue}
+   *   <li>{@link BigInteger} → {@link OCLElement.IntValue} if it fits a {@code long}, else {@link
+   *       OCLElement.DoubleValue}
+   *   <li>{@link BigDecimal} → {@link OCLElement.DoubleValue}
+   *   <li>{@link Character} → a one-character {@link OCLElement.StringValue}
    *   <li>{@link Boolean} → {@link OCLElement.BoolValue}
    *   <li>{@link Float} → {@link OCLElement.FloatValue} (EMF {@code EFloat} attributes)
    *   <li>{@link Double} → {@link OCLElement.DoubleValue}
@@ -207,8 +256,17 @@ final class NavigationEvaluation {
     if (clazz.equals(String.class)) {
       return new OCLElement.StringValue((String) value);
     }
-    if (clazz.equals(Integer.class)) {
-      return new OCLElement.IntValue((Integer) value);
+    if (value instanceof Integer || value instanceof Long || value instanceof Short
+        || value instanceof Byte) {
+      return new OCLElement.IntValue(((Number) value).longValue());
+    }
+    if (value instanceof BigInteger big) {
+      return big.bitLength() < Long.SIZE
+          ? new OCLElement.IntValue(big.longValue())
+          : new OCLElement.DoubleValue(big.doubleValue());
+    }
+    if (value instanceof BigDecimal decimal) {
+      return new OCLElement.DoubleValue(decimal.doubleValue());
     }
     if (clazz.equals(Boolean.class)) {
       return new OCLElement.BoolValue((Boolean) value);
@@ -243,11 +301,13 @@ final class NavigationEvaluation {
    */
   private static final class SkipNullMappingIterator implements Iterator<OCLElement> {
     private final Iterator<?> upstream;
+    private final EStructuralFeature feature;
     private OCLElement pending;
     private boolean hasPending;
 
-    SkipNullMappingIterator(Iterator<?> upstream) {
+    SkipNullMappingIterator(Iterator<?> upstream, EStructuralFeature feature) {
       this.upstream = upstream;
+      this.feature = feature;
       advance();
     }
 
@@ -256,7 +316,7 @@ final class NavigationEvaluation {
       while (upstream.hasNext()) {
         Object item = upstream.next();
         if (item != null) {
-          pending = wrap(item);
+          pending = wrap(item, feature);
           hasPending = true;
           return;
         }

@@ -93,6 +93,25 @@ public interface ModelAccess {
   EEnum resolveEEnum(String enumName);
 
   /**
+   * Resolves an EEnum by metamodel and enum name, e.g. {@code pal::Color} as a type name in {@code
+   * oclAsType(pal::Color)}. Implementations with a name-keyed metamodel registry look the enum up
+   * in that metamodel; this default accepts the enum found by {@link #resolveEEnum(String)} if its
+   * root package is named {@code metamodelName}.
+   *
+   * @param metamodelName the metamodel name
+   * @param enumName the simple enum name
+   * @return the resolved EEnum, or null if not found
+   */
+  default EEnum resolveEEnum(String metamodelName, String enumName) {
+    EEnum eEnum = resolveEEnum(enumName);
+    return eEnum != null
+            && eEnum.getEPackage() != null
+            && metamodelName.equals(EcoreLookup.rootPackage(eEnum).getName())
+        ? eEnum
+        : null;
+  }
+
+  /**
    * Returns names of all available metamodels.
    *
    * @return Set of metamodel names

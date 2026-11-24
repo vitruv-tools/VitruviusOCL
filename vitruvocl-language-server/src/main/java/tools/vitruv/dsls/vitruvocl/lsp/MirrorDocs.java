@@ -45,7 +45,11 @@ final class MirrorDocs {
           + "m.eGet(f).oclAsType(String)\n"
           + "m.eGet(f).oclAsType(family::Member).firstName\n"
           + "m.eGet(f).oclAsType(ecore::EObject).introspect()\n"
-          + "```";
+          + "m.eGet(f).oclAsType(Color)\n"
+          + "```\n\n"
+          + "The cast is checked: values of another type are dropped. An enum value is no"
+          + " `String`; cast the values of an enum attribute to their enumeration, e.g."
+          + " `oclAsType(Color)` or `oclAsType(pkg::Color)`.";
 
   private MirrorDocs() {}
 
@@ -120,7 +124,9 @@ final class MirrorDocs {
     if (type.isUnknownValued()) {
       return "*The type of these values is only known at runtime (e.g. the result of"
           + " `eGet(f)`).* Cast with `oclAsType(T)` before any type-dependent use, e.g."
-          + " `m.eGet(f).oclAsType(String)`.\n\n**Allowed without cast:** "
+          + " `m.eGet(f).oclAsType(String)`; values of another type are dropped, and enum"
+          + " values are cast to their enumeration (`oclAsType(Color)`).\n\n"
+          + "**Allowed without cast:** "
           + MirrorOperations.typeIndependentOperations().stream()
               .map(name -> "`" + name + "()`")
               .collect(Collectors.joining(", "));

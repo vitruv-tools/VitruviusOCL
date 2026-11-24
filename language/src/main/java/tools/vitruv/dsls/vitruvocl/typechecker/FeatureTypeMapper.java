@@ -95,8 +95,10 @@ final class FeatureTypeMapper {
    *   <li>EString, EInt, EBoolean, EFloat, EDouble → the corresponding primitive type
    *   <li>EClass → metaclass type
    *   <li>EEnum → enum type
-   *   <li>other EDataType → by instance class name (String, Integer, Boolean, Float, Double; String
-   *       for any other name)
+   *   <li>other EDataType → by instance class name: Integer for {@code int}, {@code long}, {@code
+   *       short}, {@code byte}, {@code BigInteger} (and their wrappers), Real for {@code double}
+   *       and {@code BigDecimal}, Float, Boolean, String; String for any other name (e.g. {@code
+   *       char}, {@code Date}). A {@code BigInteger} value beyond 64 bits is evaluated as a Real.
    *   <li>anything else → {@code Type.ERROR}
    * </ul>
    *
@@ -131,10 +133,12 @@ final class FeatureTypeMapper {
           if (instanceClass != null) {
             return switch (instanceClass) {
               case "java.lang.String", "String" -> Type.STRING;
-              case "int", "java.lang.Integer" -> Type.INTEGER;
-              case "Boolean", "java.lang.Boolean" -> Type.BOOLEAN;
+              case "int", "java.lang.Integer", "long", "java.lang.Long", "short",
+                  "java.lang.Short", "byte", "java.lang.Byte", "java.math.BigInteger" ->
+                  Type.INTEGER;
+              case "boolean", "Boolean", "java.lang.Boolean" -> Type.BOOLEAN;
               case "float", "java.lang.Float" -> Type.FLOAT;
-              case "double", "java.lang.Double" -> Type.DOUBLE;
+              case "double", "java.lang.Double", "java.math.BigDecimal" -> Type.DOUBLE;
               default -> Type.STRING; // fallback: treat unknown scalar datatypes as String
             };
           }

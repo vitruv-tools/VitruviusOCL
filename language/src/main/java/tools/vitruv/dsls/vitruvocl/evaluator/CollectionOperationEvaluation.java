@@ -711,15 +711,15 @@ final class CollectionOperationEvaluation {
     }
     boolean hasFloating = false;
     double sum = 0.0;
-    int intSum = 0;
+    long intSum = 0;
     for (OCLElement elem : receiver.getElements()) {
       if (!OCLElement.isNumeric(elem)) {
         continue;
       }
       if (elem.tryGetFloat() != null || elem.tryGetDouble() != null) {
         hasFloating = true;
-      } else if (elem.tryGetInt() != null) {
-        intSum += elem.tryGetInt(); // wraps on overflow, exactly like Integer '+'
+      } else if (elem.tryGetLong() != null) {
+        intSum += elem.tryGetLong(); // wraps on overflow, exactly like Integer '+'
       }
       sum += elem.toDoubleValue();
     }
@@ -760,7 +760,12 @@ final class CollectionOperationEvaluation {
       }
     }
     boolean allInt = elements.stream().allMatch(e -> e instanceof OCLElement.IntValue);
-    return allInt ? Value.intValue((int) max) : Value.doubleValue(max);
+    if (allInt) {
+      // exact also beyond 2^53, where the double maximum loses precision
+      return Value.intValue(
+          elements.stream().mapToLong(e -> ((OCLElement.IntValue) e).value()).max().orElseThrow());
+    }
+    return Value.doubleValue(max);
   }
 
   /**
@@ -795,7 +800,11 @@ final class CollectionOperationEvaluation {
     }
 
     boolean allInt = elements.stream().allMatch(e -> e instanceof OCLElement.IntValue);
-    return allInt ? Value.intValue((int) min) : Value.doubleValue(min);
+    if (allInt) {
+      return Value.intValue(
+          elements.stream().mapToLong(e -> ((OCLElement.IntValue) e).value()).min().orElseThrow());
+    }
+    return Value.doubleValue(min);
   }
 
   /**
