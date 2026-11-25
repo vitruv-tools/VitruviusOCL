@@ -176,6 +176,60 @@ oclIsTypeOf(pkg::Type)   -- exact type check
 oclAsType(pkg::Type)     -- cast
 ```
 
+The type may also be an enumeration, unqualified as in its literals (`Color`, cf. `Color::RED`)
+or qualified (`pkg::Color`). An unqualified name that names both a class and an enumeration, or
+two enumerations, is an error — qualify it. Every model element is an `ecore::EObject`.
+
+**EMF data types:** `EInt`, `ELong`, `EShort`, `EByte` and `EBigInteger` are `Integer` (64 bits),
+`EFloat` is `Float`, `EDouble` and `EBigDecimal` are `Real`, `EBoolean` is `Boolean`, `EString`
+and `EChar` are `String`, an `EEnum` is its enumeration type.
+
+### Linguistic Navigation (Ecore Meta-Level)
+
+`o.introspect()` returns a read-only *mirror* of a model element on the Ecore meta-level, of type
+`Mirror(T)`. A mirror offers only side-effect-free `EObject` operations; `m.element()` returns to
+the model element. Results that are model elements are again mirrors, so chains stay on the
+meta-level; collections are mapped element-wise.
+
+| Operation on a mirror | Result | Notes |
+|---|---|---|
+| `eClass()` | `ecore::EClass` | an ordinary Ecore object: `.name`, `.eAllAttributes`, … |
+| `eContainer()` | `?Mirror(ecore::EObject)?` | empty for a root |
+| `eContainingFeature()` | `?ecore::EStructuralFeature?` | empty for a root |
+| `eContents()` | `⟨Mirror(ecore::EObject)⟩` | in containment order |
+| `eAllContents()` | `⟨Mirror(ecore::EObject)⟩` | pre-order |
+| `eGet(f)` | `{{Unknown}}` | `f : ecore::EStructuralFeature`; empty for a foreign feature |
+| `element()` | `T` | back to the model level |
+
+Writing operations such as `eSet` are rejected. The type of `eGet(f)` depends on the feature and
+is only known at runtime, so it must be cast before any type-dependent use; the cast is checked
+(values of another type are dropped). If `f` is statically an `ecore::EReference`, `eGet(f)`
+yields mirrors and needs no cast.
+
+```ocl
+context spaceMission::Payload inv inSpacecraft:
+  self.introspect().eContainer().element().forAll(c | c.oclIsKindOf(spaceMission::Spacecraft))
+
+context spaceMission::Spacecraft inv namedLikeItsClass:
+  self.introspect().eClass().eAllAttributes.select(a | a.name == "name")
+    .forAll(a | self.introspect().eGet(a).oclAsType(String).notEmpty())
+```
+
+In `post` blocks, `@pre` may directly follow `introspect()` or a mirror operation, e.g.
+`self.introspect().eContainer()@pre`.
+
+**Shorthand `#…#`:** `x.#e1. … .en#` means `x.introspect().e1. … .en`, followed by `element()`
+if the chain ends on mirrors. If it ends on an Ecore object or a plain value, the closing `#`
+adds nothing. `#…#` cannot be nested; `@pre` goes inside (`self.#eContainer()@pre#`).
+
+```ocl
+context spaceMission::Payload inv inSpacecraft:
+  self.#eContainer()#.forAll(c | c.oclIsKindOf(spaceMission::Spacecraft))
+
+context spaceMission::Spacecraft inv:
+  self.#eClass().name# == "Spacecraft"     -- self.introspect().eClass().name
+```
+
 ### Cross-Metamodel Constraints
 
 Reference types from multiple metamodels in one expression using fully qualified names:
