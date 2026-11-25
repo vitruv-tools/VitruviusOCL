@@ -33,6 +33,13 @@ public final class ClassOperations {
   /** Name of {@code c.oclInstances()}. */
   public static final String INSTANCES = "oclInstances";
 
+  /**
+   * Name of {@code x.oclType()}, as in plain OCL: the type of the value — the class of an object,
+   * the {@code EEnum} of an enum value, the Ecore data type of a data value. Unlike the class
+   * operations it is defined on any value, not on classes.
+   */
+  public static final String TYPE = "oclType";
+
   /** Name of {@code c.oclSubtypes()}. */
   public static final String SUBTYPES = "oclSubtypes";
 

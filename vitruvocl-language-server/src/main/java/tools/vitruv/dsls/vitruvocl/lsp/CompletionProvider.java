@@ -500,6 +500,13 @@ public class CompletionProvider {
     }
     // Linguistic navigation (#31): enter the Ecore meta-level
     items.add(MirrorCompletions.introspectItem());
+    // the type of the object, as in plain OCL (#34): its class
+    CompletionItem oclType = new CompletionItem("oclType()");
+    oclType.setFilterText("oclType");
+    oclType.setKind(CompletionItemKind.Method);
+    oclType.setDetail("oclType() : ecore::EClass");
+    oclType.setInsertText("oclType()");
+    items.add(oclType);
 
     return items;
   }

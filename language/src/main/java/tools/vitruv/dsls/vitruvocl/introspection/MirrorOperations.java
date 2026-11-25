@@ -93,7 +93,9 @@ public final class MirrorOperations {
                 new Parameter(
                     "feature", Type.metaclassType(EcorePackage.Literals.ESTRUCTURAL_FEATURE))),
             Type.bag(Type.UNKNOWN),
-            "the value of a structural feature; its type depends on the feature and is only known"
+            "the value of a structural feature — for an unset feature its default value, so"
+                + " use eIsSet(f) to tell 'not set' from 'set to the default'; its type depends"
+                + " on the feature and is only known"
                 + " at runtime, so it must be cast with oclAsType(T) before any type-dependent"
                 + " use — unless the feature is statically an ecore::EReference",
             List.of(
@@ -101,6 +103,22 @@ public final class MirrorOperations {
                     0,
                     Type.metaclassType(EcorePackage.Literals.EREFERENCE),
                     Type.bag(MIRROR_OF_EOBJECT)))));
+    add(
+        "eIsSet",
+        Type.BOOLEAN,
+        "whether the structural feature is set — eGet(f) returns the default value for an unset"
+            + " feature, so 'not set' and 'set to the default' differ only here; false for a"
+            + " feature that does not belong to the element's class",
+        new Parameter("feature", Type.metaclassType(EcorePackage.Literals.ESTRUCTURAL_FEATURE)));
+    add(
+        "eIsProxy",
+        Type.BOOLEAN,
+        "whether the element is an unresolved proxy — it then looks like an element of its class"
+            + " with empty features");
+    add(
+        "eResource",
+        Type.optional(Type.STRING),
+        "the URI of the resource (model file) that holds the element; empty if it is in none");
   }
 
   private MirrorOperations() {}

@@ -248,7 +248,7 @@
                 {
                     "comment": "Linguistic navigation (#31): enter/leave the Ecore meta-level and the read-only mirror operations — keep in sync with MirrorOperations",
                     "name": "support.function.meta.vitruvocl",
-                    "match": "\\b(introspect|element|eClass|eContainer|eContents|eAllContents|eContainingFeature|eGet)\\b(?=\\s*\\()"
+                    "match": "\\b(introspect|element|eClass|eContainer|eContents|eAllContents|eContainingFeature|eGet|eIsSet|eIsProxy|eResource)\\b(?=\\s*\\()"
                 },
                 {
                     "comment": "Shorthand #…# for linguistic navigation (#33): x.#eContainer()# = x.introspect().eContainer().element()",

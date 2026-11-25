@@ -65,6 +65,21 @@ final class MirrorDocs {
    */
   static Map<String, OperationDoc> classOperationDocs() {
     Map<String, OperationDoc> docs = new LinkedHashMap<>();
+    docs.put(
+        ClassOperations.TYPE,
+        new OperationDoc(
+            "x.oclType() → the type of x",
+            "As in plain OCL, the type of the value:\n\n"
+                + "- an object: its (runtime) class, an `ecore::EClass`\n"
+                + "- an enum value: its `ecore::EEnum`\n"
+                + "- a data value: its Ecore data type (`EString`, `EInt`, `EDouble`, `EFloat`,"
+                + " `EBoolean`)\n"
+                + "- a collection: the distinct types of its elements\n\n"
+                + "The result is an ordinary Ecore object: its properties are available"
+                + " (`self.oclType().ePackage`), the reflective operations only on the meta-level,"
+                + " e.g. `self.#eClass().ePackage#`.",
+            "`ecore::EClass`, `ecore::EEnum` or `ecore::EDataType`; a set for a collection",
+            List.of()));
     for (ClassOperations.ClassOperation op : ClassOperations.all()) {
       docs.put(
           op.name(),

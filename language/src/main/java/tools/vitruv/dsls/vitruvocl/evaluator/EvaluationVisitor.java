@@ -299,10 +299,10 @@ public class EvaluationVisitor extends AbstractPhaseVisitor<Value> {
     TransactionModel transaction = new TransactionModel(transactionChanges);
     this.transactions = new TransactionEvaluation(new EvaluationContext(), transaction);
     this.mirrors = new MirrorOperationEvaluation(new EvaluationContext(), transaction);
-    this.navigation = new NavigationEvaluation(new EvaluationContext(), transactions, mirrors);
     this.metamodelOperations =
         new MetamodelOperationEvaluation(
             new EvaluationContext(), nodeTypes, this::instancesOf, specification);
+    this.navigation = new NavigationEvaluation(new EvaluationContext(), transactions, mirrors);
   }
 
   /**
@@ -1180,7 +1180,8 @@ public class EvaluationVisitor extends AbstractPhaseVisitor<Value> {
     if (MirrorOperationEvaluation.handles(ctx)) {
       return mirrors.evaluate(ctx, receiverStack.peek(), false);
     }
-    if (ClassOperations.lookup(ctx.opName.getText()).isPresent()) {
+    if (ClassOperations.lookup(ctx.opName.getText()).isPresent()
+        || ClassOperations.TYPE.equals(ctx.opName.getText())) {
       return metamodelOperations.classOperation(ctx, receiverStack.peek());
     }
     return super.visitUnknownOpCS(ctx);

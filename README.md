@@ -196,6 +196,7 @@ it stands for the type.
 
 | Operation | Result | |
 |---|---|---|
+| `x.oclType()` | the type of `x` | as in plain OCL, see below |
 | `c.oclInstances()` | `{ecore::EObject}` | all instances of a (computed) class `c : ecore::EClass` |
 | `c.oclSubtypes()` | `{ecore::EClass}` | direct subclasses in all registered metamodels |
 | `c.oclAllSubtypes()` | `{ecore::EClass}` | direct and indirect subclasses (not `c` itself) |
@@ -215,6 +216,19 @@ re-evaluated after every transaction, as metamodels change without model events.
 ```ocl
 context spaceMission::Spacecraft inv:
   spaceMission::Spacecraft.oclSubtypes().isEmpty()     -- no specialized spacecraft classes
+```
+
+**`x.oclType()`** is, as in plain OCL, the type of the value: the (runtime) class of an object
+(`ecore::EClass`), the `ecore::EEnum` of an enum value, the Ecore data type of a data value
+(`EString`, `EInt`, …); for a collection the distinct types of its elements. The result is an
+ordinary Ecore object: its properties are available, the reflective operations only on the
+meta-level.
+
+```ocl
+context spaceMission::Mission inv:
+  self.oclType() == spaceMission::Mission
+  and self.oclType().ePackage.name == "spaceMission"   -- a property of the EClass
+  and self.#eClass().ePackage#.name == "spaceMission"  -- the same on the meta-level
 ```
 
 **Context lists:** `context {A, B} inv: …` checks one invariant for the instances of unrelated
@@ -240,7 +254,10 @@ meta-level; collections are mapped element-wise.
 | `eContainingFeature()` | `?ecore::EStructuralFeature?` | empty for a root |
 | `eContents()` | `⟨Mirror(ecore::EObject)⟩` | in containment order |
 | `eAllContents()` | `⟨Mirror(ecore::EObject)⟩` | pre-order |
-| `eGet(f)` | `{{Unknown}}` | `f : ecore::EStructuralFeature`; empty for a foreign feature |
+| `eGet(f)` | `{{Unknown}}` | `f : ecore::EStructuralFeature`; empty for a foreign feature; the default value for an unset feature |
+| `eIsSet(f)` | `Boolean` | whether `f` is set — tells "not set" from "set to the default" |
+| `eIsProxy()` | `Boolean` | whether the element is an unresolved proxy |
+| `eResource()` | `?String?` | the URI of the model file that holds the element |
 | `element()` | `T` | back to the model level |
 
 Writing operations such as `eSet` are rejected. The type of `eGet(f)` depends on the feature and

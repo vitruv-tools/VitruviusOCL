@@ -58,7 +58,16 @@ final class MirrorOperationEvaluation {
 
   /** The whitelisted operations this class maps to EMF; checked against the whitelist in tests. */
   static final Set<String> MAPPED_OPERATIONS =
-      Set.of("eClass", "eContainer", "eContainingFeature", "eContents", "eAllContents", "eGet");
+      Set.of(
+          "eClass",
+          "eContainer",
+          "eContainingFeature",
+          "eContents",
+          "eAllContents",
+          "eGet",
+          "eIsSet",
+          "eIsProxy",
+          "eResource");
 
   private final OperationEvaluationContext context;
 
@@ -205,6 +214,17 @@ final class MirrorOperationEvaluation {
           }
         }
       }
+      case "eIsSet" -> {
+        for (EStructuralFeature feature : features) {
+          results.accept(new OCLElement.BoolValue(isSet(mirrored, feature, preState)));
+        }
+      }
+      case "eIsProxy" -> results.accept(new OCLElement.BoolValue(mirrored.eIsProxy()));
+      case "eResource" -> {
+        if (mirrored.eResource() != null && mirrored.eResource().getURI() != null) {
+          results.accept(new OCLElement.StringValue(mirrored.eResource().getURI().toString()));
+        }
+      }
       default -> {
         // unreachable: apply() only passes names of MAPPED_OPERATIONS
       }
@@ -313,6 +333,25 @@ final class MirrorOperationEvaluation {
     }
     values.removeIf(Objects::isNull);
     return values;
+  }
+
+  /**
+   * Whether {@code feature} is set on {@code obj}: {@code EObject.eIsSet}, or in the pre-state
+   * whether it held a value other than its default (a many-valued feature: any value). False for a
+   * feature that does not belong to the class of {@code obj}.
+   */
+  private boolean isSet(EObject obj, EStructuralFeature feature, boolean preState) {
+    if (!obj.eClass().getEAllStructuralFeatures().contains(feature)) {
+      return false;
+    }
+    if (!preState) {
+      return obj.eIsSet(feature);
+    }
+    List<Object> values = featureValues(obj, feature, true);
+    if (feature.isMany()) {
+      return !values.isEmpty();
+    }
+    return !values.isEmpty() && !Objects.equals(values.get(0), feature.getDefaultValue());
   }
 
   /** Wraps an {@code eGet} value: as mirror if the static result type says so, else plainly. */

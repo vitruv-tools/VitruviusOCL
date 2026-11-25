@@ -190,6 +190,16 @@ final class MetamodelOperationEvaluation {
     }
     String name = ctx.opName.getText();
     Set<EObject> results = new LinkedHashSet<>();
+    if (ClassOperations.TYPE.equals(name)) {
+      // x.oclType() as in plain OCL: the type of each value, each type once
+      for (OCLElement element : receiver.getElements()) {
+        EObject type = typeOf(element);
+        if (type != null) {
+          results.add(type);
+        }
+      }
+      return asValue(results, resultType);
+    }
     for (OCLElement element : receiver.getElements()) {
       if (!(element.tryGetInstance() instanceof EClass eClass)) {
         continue;
@@ -202,6 +212,23 @@ final class MetamodelOperationEvaluation {
         results.addAll(directSubclasses(eClass));
       }
     }
+    return asValue(results, resultType);
+  }
+
+  /** The type of a value as an Ecore classifier, see {@code oclType()}; null for a mirror. */
+  private static EObject typeOf(OCLElement element) {
+    return switch (element) {
+      case OCLElement.EnumValue(EEnumLiteral literal) -> literal.getEEnum();
+      case OCLElement.IntValue i -> EcorePackage.Literals.EINT;
+      case OCLElement.DoubleValue d -> EcorePackage.Literals.EDOUBLE;
+      case OCLElement.FloatValue f -> EcorePackage.Literals.EFLOAT;
+      case OCLElement.BoolValue b -> EcorePackage.Literals.EBOOLEAN;
+      case OCLElement.StringValue str -> EcorePackage.Literals.ESTRING;
+      default -> element.tryGetInstance() == null ? null : element.tryGetInstance().eClass();
+    };
+  }
+
+  private static Value asValue(Set<? extends EObject> results, Type resultType) {
     List<OCLElement> elements = new ArrayList<>();
     for (EObject result : results) {
       elements.add(new OCLElement.MetaclassValue(result));

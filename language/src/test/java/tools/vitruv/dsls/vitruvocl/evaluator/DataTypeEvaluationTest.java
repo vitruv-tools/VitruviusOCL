@@ -135,7 +135,12 @@ class DataTypeEvaluationTest {
         "Color::RED.oclIsTypeOf(pal::Color) => 0",
         // enum values of generated models are enum values, not strings
         "self.shade.oclIsKindOf(Shade) => 0",
-        "self.shade == Shade::DARK => 1"
+        "self.shade == Shade::DARK => 1",
+        // oclType(): the EEnum of an enum value
+        "Color::RED.oclType().name == 'Color' => 0",
+        "Color::RED.oclType().oclIsKindOf(ecore::EEnum) => 0",
+        "self.color.oclType().name == 'Color' => 0",
+        "self.shade.oclType().name == 'Shade' => 0"
       })
   void enumerations(String body, int expectedViolations) {
     assertViolations(body, expectedViolations);

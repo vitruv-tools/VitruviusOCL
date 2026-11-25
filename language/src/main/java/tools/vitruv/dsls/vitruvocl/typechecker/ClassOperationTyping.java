@@ -31,6 +31,9 @@ public final class ClassOperationTyping {
 
   private static final Type ECLASS = Type.metaclassType(EcorePackage.Literals.ECLASS);
   private static final Type EOBJECT = Type.metaclassType(EcorePackage.Literals.EOBJECT);
+  private static final Type EENUM = Type.metaclassType(EcorePackage.Literals.EENUM);
+  private static final Type EDATATYPE = Type.metaclassType(EcorePackage.Literals.EDATA_TYPE);
+  private static final Type ECLASSIFIER = Type.metaclassType(EcorePackage.Literals.ECLASSIFIER);
 
   private final OperationTypingContext context;
 
@@ -46,6 +49,14 @@ public final class ClassOperationTyping {
    */
   Optional<Type> check(VitruvOCLParser.UnknownOpCSContext ctx) {
     String name = ctx.opName.getText();
+    if (ClassOperations.TYPE.equals(name)) {
+      for (VitruvOCLParser.ExpCSContext argument : ctx.args) {
+        context.check(argument);
+      }
+      Type result = oclType(ctx, context.receiver());
+      context.recordType(ctx, result);
+      return Optional.of(result);
+    }
     if (ClassOperations.lookup(name).isEmpty()) {
       return Optional.empty();
     }
@@ -83,6 +94,53 @@ public final class ClassOperationTyping {
       return Type.ERROR;
     }
     return Type.set(ClassOperations.INSTANCES.equals(name) ? EOBJECT : ECLASS);
+  }
+
+  /**
+   * Types {@code x.oclType()} as in plain OCL: the type of the value {@code x} — the (runtime)
+   * class of an object ({@code ecore::EClass}), the {@code ecore::EEnum} of an enum value, the
+   * Ecore data type of a data value ({@code ecore::EDataType}: EString, EInt, EDouble, EFloat,
+   * EBoolean), lifted like a property (each distinct type once for collections). Not defined on
+   * mirrors: there {@code m.eClass()} gives the class of the mirrored element.
+   */
+  private Type oclType(VitruvOCLParser.UnknownOpCSContext ctx, Type receiver) {
+    if (receiver == null || receiver == Type.ERROR) {
+      return Type.ERROR; // already reported upstream
+    }
+    if (!ctx.args.isEmpty()) {
+      context.error(ctx.opName, "oclType() expects 0 arguments, got " + ctx.args.size());
+      return Type.ERROR;
+    }
+    Type member = memberType(receiver);
+    if (member.isMirrorType()) {
+      context.error(
+          ctx.opName,
+          "oclType() is not defined on a mirror " + receiver + " — use 'm.eClass()' on the"
+              + " meta-level, or 'x.oclType()' on the model element");
+      return Type.ERROR;
+    }
+    Type element;
+    if (member.isMetaclassType()) {
+      element = ECLASS;
+    } else if (member.isEnumType()) {
+      element = EENUM;
+    } else if (member == Type.ANY || member == Type.UNKNOWN) {
+      element = ECLASSIFIER;
+    } else {
+      element = EDATATYPE;
+    }
+    if (receiver.isCollection()) {
+      return Type.set(element);
+    }
+    return receiver.isOptional() ? Type.optional(element) : element;
+  }
+
+  private static Type memberType(Type type) {
+    Type member = type.isCollection() ? type.getElementType() : type;
+    while (member.isExplicitCollectionType() && member.getElementType() != member) {
+      member = member.getElementType();
+    }
+    return member;
   }
 
   /**
