@@ -41,6 +41,23 @@
         "path": "./syntaxes/vitruvocl.tmLanguage.json"
       }
     ],
+    "semanticTokenTypes": [
+      {
+        "id": "metaLevel",
+        "description": "Linguistic navigation on the Ecore meta-level: introspect() … element() and the shorthand #…#"
+      }
+    ],
+    "semanticTokenScopes": [
+      {
+        "language": "vitruvocl",
+        "scopes": {
+          "metaLevel": [
+            "meta.level.vitruvocl",
+            "entity.name.function.preprocessor"
+          ]
+        }
+      }
+    ],
     "themes": [
       {
         "label": "VitruvOCL Dark",
@@ -134,6 +151,11 @@
           "default": "online",
           "description": "Whether metamodels that a Maven project only gets from its dependencies (e.g. PCM) are found by running Maven (mvn dependency:build-classpath)."
         }
+      }
+    },
+    "configurationDefaults": {
+      "[vitruvocl]": {
+        "editor.semanticHighlighting.enabled": true
       }
     }
   },
