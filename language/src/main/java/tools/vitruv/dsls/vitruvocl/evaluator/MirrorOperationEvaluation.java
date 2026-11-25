@@ -118,6 +118,45 @@ final class MirrorOperationEvaluation {
   }
 
   /**
+   * The opening {@code #} of the shorthand {@code x.#…#} (#33): {@code x.introspect()}.
+   *
+   * @param receiver the value of {@code x}
+   * @param type the static type of {@code x.introspect()}
+   * @return a mirror of every model element of the receiver
+   */
+  Value introspect(Value receiver, Type type) {
+    if (receiver == null || type == null || type == Type.ERROR) {
+      return Value.empty(Type.ERROR);
+    }
+    List<OCLElement> results = new ArrayList<>();
+    forEachInstance(receiver, instance -> results.add(new OCLElement.MirrorValue(instance)));
+    return Value.of(results, type);
+  }
+
+  /**
+   * The closing {@code #} of the shorthand: {@code element()} if the type checker typed the end of
+   * the chain as mirrors (element-wise), nothing otherwise — like the long form, decided by the
+   * static type and not by the values (an {@code OclAny} end may hold mirrors among other values).
+   *
+   * @param end the value of the last step inside the shorthand
+   * @param endType the static type of the last step inside the shorthand
+   * @param type the static type of the whole shorthand
+   * @return the value of the whole shorthand
+   */
+  Value closeShorthand(Value end, Type endType, Type type) {
+    if (type == null || type == Type.ERROR || endType == null) {
+      return Value.empty(Type.ERROR);
+    }
+    if (!memberType(endType).isMirrorType()) {
+      return end; // an Ecore object or a plain value: the closing '#' adds nothing
+    }
+    List<OCLElement> results = new ArrayList<>();
+    forEachMirrored(end, mirrored -> results.add(new OCLElement.MetaclassValue(mirrored)));
+    Value value = Value.of(results, type);
+    return type.isUnique() ? value.removeDuplicates() : value;
+  }
+
+  /**
    * Applies the whitelisted operation {@code name} to one mirrored element. A runtime exception
    * from EMF while reading this element (e.g. a derived feature or a broken proxy) yields no
    * results for it instead of reaching the constraint result.

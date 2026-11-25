@@ -160,4 +160,18 @@ class MirrorHoverTest {
 
     assertThat(typeHover(mirrors)).contains("read-only").contains("`element()`");
   }
+
+  // ── Shorthand #…# (#33) ───────────────────────────────────────────────────
+
+  @Test
+  void bothHashesOfTheShorthandExplainIt() {
+    String text = "context spaceMission::Spacecraft inv a: self.#eContainer()#.isEmpty()";
+    DocumentAnalysis analysis = analyzer.analyze(text);
+
+    String opening = markdown(provider.getHover(new Position(0, text.indexOf('#')), analysis));
+    String closing = markdown(provider.getHover(new Position(0, text.lastIndexOf('#')), analysis));
+
+    assertThat(opening).contains("introspect()", "element()", "cannot be nested");
+    assertThat(closing).isEqualTo(opening);
+  }
 }

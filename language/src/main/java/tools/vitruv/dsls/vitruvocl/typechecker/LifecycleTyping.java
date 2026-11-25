@@ -60,6 +60,14 @@ final class LifecycleTyping {
       context.recordType(ctx, Type.ERROR);
       return Type.ERROR;
     }
+    if (previousNavWasShorthand(ctx)) {
+      context.error(
+          ctx.AT_PRE().getSymbol(),
+          "'@pre' cannot follow a '#…#' — write it inside, after the step whose pre-state is meant,"
+              + " e.g. 'self.#eContainer()@pre#' or 'self.#eClass().name@pre#'");
+      context.recordType(ctx, Type.ERROR);
+      return Type.ERROR;
+    }
     if (!previousNavWasPropertyAccess(ctx) && !previousNavWasMetaLevelStep(ctx)) {
       context.error(
           ctx.AT_PRE().getSymbol(),
@@ -212,13 +220,32 @@ final class LifecycleTyping {
    */
   private static boolean previousNavWasPropertyAccess(
       VitruvOCLParser.NavigationChainCSContext ctx) {
+    return previousTarget(ctx) instanceof VitruvOCLParser.PropertyNavContext;
+  }
+
+  /** Whether the step directly before {@code ctx} is a shorthand {@code #…#} (#33). */
+  private static boolean previousNavWasShorthand(VitruvOCLParser.NavigationChainCSContext ctx) {
     List<VitruvOCLParser.NavigationChainCSContext> chain = enclosingNavigationChain(ctx);
     int idx = chain.indexOf(ctx);
-    if (idx <= 0) {
-      return false; // first step in the chain — no preceding property access
+    return idx > 0 && chain.get(idx - 1).metaNavigationCS() != null;
+  }
+
+  /**
+   * The navigation target of the step directly before {@code ctx}, or {@code null} if there is
+   * none (first step, or the previous step is no plain target, e.g. a {@code #…#} shorthand).
+   * Inside a shorthand {@code #first.s1. … #} the step before {@code s1} is {@code first}.
+   */
+  private static VitruvOCLParser.NavigationTargetCSContext previousTarget(
+      VitruvOCLParser.NavigationChainCSContext ctx) {
+    List<VitruvOCLParser.NavigationChainCSContext> chain = enclosingNavigationChain(ctx);
+    int idx = chain.indexOf(ctx);
+    if (idx > 0) {
+      return chain.get(idx - 1).navigationTargetCS();
     }
-    VitruvOCLParser.NavigationChainCSContext prev = chain.get(idx - 1);
-    return prev.navigationTargetCS() instanceof VitruvOCLParser.PropertyNavContext;
+    if (idx == 0 && ctx.getParent() instanceof VitruvOCLParser.MetaNavigationCSContext meta) {
+      return meta.first;
+    }
+    return null; // first step in the chain — no preceding property access
   }
 
   /**
@@ -229,11 +256,7 @@ final class LifecycleTyping {
    */
   private static boolean previousNavWasMetaLevelStep(
       VitruvOCLParser.NavigationChainCSContext ctx) {
-    List<VitruvOCLParser.NavigationChainCSContext> chain = enclosingNavigationChain(ctx);
-    int idx = chain.indexOf(ctx);
-    if (idx <= 0
-        || !(chain.get(idx - 1).navigationTargetCS()
-            instanceof VitruvOCLParser.OperationNavContext op)
+    if (!(previousTarget(ctx) instanceof VitruvOCLParser.OperationNavContext op)
         || !(op.operationCall() instanceof VitruvOCLParser.UnknownOperationContext call)) {
       return false;
     }
@@ -253,6 +276,9 @@ final class LifecycleTyping {
     }
     if (parent instanceof VitruvOCLParser.PrefixedQualifiedContext p) {
       return p.navigationChainCS();
+    }
+    if (parent instanceof VitruvOCLParser.MetaNavigationCSContext meta) {
+      return meta.steps; // the steps after the first one inside '#…#' (#33)
     }
     return List.of();
   }

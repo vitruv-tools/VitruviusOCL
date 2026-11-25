@@ -350,6 +350,11 @@ public final class PolarityAnalyzer {
   /** Records the events of one step and returns the annotation of its receiver. */
   private Polarity step(
       VitruvOCLParser.NavigationChainCSContext nav, Type receiverType, Polarity p, Type chainType) {
+    if (nav.metaNavigationCS() != null) {
+      // '#…#' (#33) forces full evaluation (see ReadSetAnalyzer); still annotate the steps inside
+      annotateChildren(nav, Polarity.BOTH);
+      return Polarity.BOTH;
+    }
     VitruvOCLParser.NavigationTargetCSContext target = nav.navigationTargetCS();
     EClass receiverClass = ReadSetAnalyzer.elementClass(receiverType);
     if (target instanceof VitruvOCLParser.PropertyNavContext prop) {

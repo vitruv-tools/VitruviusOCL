@@ -719,6 +719,9 @@ public class SymbolTableBuilder extends AbstractPhaseVisitor<Void> {
    */
   @Override
   public Void visitNavigationChainCS(VitruvOCLParser.NavigationChainCSContext ctx) {
+    if (ctx.metaNavigationCS() != null) {
+      return visitChildren(ctx); // '#…#' shorthand: its steps may hold iterators and lets
+    }
     if (ctx.navigationTargetCS() == null) {
       return null; // '@pre' postfix — no nested navigation target, nothing to traverse
     }

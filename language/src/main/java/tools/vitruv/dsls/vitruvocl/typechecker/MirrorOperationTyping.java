@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.UnaryOperator;
+import org.antlr.v4.runtime.Token;
 import tools.vitruv.dsls.vitruvocl.VitruvOCLParser;
 import tools.vitruv.dsls.vitruvocl.introspection.MirrorOperation;
 import tools.vitruv.dsls.vitruvocl.introspection.MirrorOperations;
@@ -59,25 +60,39 @@ final class MirrorOperationTyping {
    * e.g. {@code m.eGet(f).name} or {@code m.eGet(f).sum()}: the user must state the expected type
    * with {@code oclAsType(T)} first.
    *
-   * @param nav the navigation step ({@code @pre} is never passed here)
+   * @param target the navigation step ({@code @pre} is never passed here)
    * @return true if the step was rejected and an error was reported
    */
-  boolean rejectsUseOfUnknown(VitruvOCLParser.NavigationChainCSContext nav) {
-    Type receiver = context.receiver();
-    if (receiver == null || !receiver.isUnknownValued()) {
-      return false;
-    }
-    VitruvOCLParser.NavigationTargetCSContext target = nav.navigationTargetCS();
+  boolean rejectsUseOfUnknown(VitruvOCLParser.NavigationTargetCSContext target) {
     String step = target.getStart().getText();
     boolean isOperation = target instanceof VitruvOCLParser.OperationNavContext;
     if (isOperation && MirrorOperations.typeIndependentOperations().contains(step)) {
       return false;
     }
+    return rejectsUseOfUnknown(target.getStart(), isOperation ? step + "()" : step);
+  }
+
+  /**
+   * Reports the shorthand {@code #…#} (#33) on a value of statically unknown type, like its long
+   * form {@code introspect()}.
+   *
+   * @param meta the shorthand
+   * @return true if the shorthand was rejected and an error was reported
+   */
+  boolean rejectsUseOfUnknown(VitruvOCLParser.MetaNavigationCSContext meta) {
+    return rejectsUseOfUnknown(meta.open, "#…#");
+  }
+
+  private boolean rejectsUseOfUnknown(Token at, String step) {
+    Type receiver = context.receiver();
+    if (receiver == null || !receiver.isUnknownValued()) {
+      return false;
+    }
     context.error(
-        target.getStart(),
-        "Cannot use "
-            + (isOperation ? "'" + step + "()'" : "'" + step + "'")
-            + " on "
+        at,
+        "Cannot use '"
+            + step
+            + "' on "
             + receiver
             + ": the type of eGet() results is only known at runtime — state the expected type"
             + " with oclAsType(T) first, e.g. 'm.eGet(f).oclAsType(String)' or"
@@ -130,6 +145,11 @@ final class MirrorOperationTyping {
     if (!checkArgumentCount(ctx, MirrorOperations.INTROSPECT, 0, argumentTypes)) {
       return Type.ERROR;
     }
+    return introspectType(ctx.opName, "introspect()", receiver);
+  }
+
+  /** {@code T → Mirror(T)} lifted over {@code receiver}, or an error at {@code at}. */
+  private Type introspectType(Token at, String what, Type receiver) {
     Type member = memberType(receiver);
     if (member == Type.ERROR) {
       return Type.ERROR;
@@ -139,12 +159,35 @@ final class MirrorOperationTyping {
           member.isMirrorType()
               ? " (the receiver already is a mirror)"
               : " (only model elements have an Ecore meta-level)";
-      context.error(
-          ctx.opName,
-          "introspect() requires a model element receiver, got " + receiver + detail);
+      context.error(at, what + " requires a model element receiver, got " + receiver + detail);
       return Type.ERROR;
     }
     return mapMember(receiver, Type::mirror);
+  }
+
+  // ==================== Shorthand #…# (#33) ====================
+
+  /**
+   * The type at the opening {@code #} of {@code x.#…#}: that of {@code x.introspect()}.
+   *
+   * @param meta the shorthand
+   * @param receiver the type of {@code x}
+   * @return the mirror type, or {@link Type#ERROR} after reporting at the opening {@code #}
+   */
+  Type openShorthand(VitruvOCLParser.MetaNavigationCSContext meta, Type receiver) {
+    return introspectType(meta.open, "'#…#' (introspect())", receiver);
+  }
+
+  /**
+   * The type at the closing {@code #}: {@code end} with {@code element()} applied if it holds
+   * mirrors (element-wise for collections), else {@code end} unchanged — the shorthand adds
+   * nothing after an Ecore object or a plain value.
+   *
+   * @param end the type of the last step inside the shorthand
+   * @return the type of the whole shorthand
+   */
+  static Type closeShorthand(Type end) {
+    return isMirrorValued(end) ? mapMember(end, Type::getMirroredType) : end;
   }
 
   /** {@code m.element()}: {@code Mirror(T) → T}, lifted over the receiver's multiplicity. */

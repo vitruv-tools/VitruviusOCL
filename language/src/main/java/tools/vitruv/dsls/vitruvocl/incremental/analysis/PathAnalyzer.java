@@ -332,6 +332,11 @@ public final class PathAnalyzer {
       Origin receiver,
       Scope scope,
       EClass idiomType) {
+    if (nav.metaNavigationCS() != null) {
+      // '#…#' (#33) forces full evaluation (see ReadSetAnalyzer); still walk the scopes inside
+      walkChildren(nav, scope);
+      return Origin.CLASS;
+    }
     VitruvOCLParser.NavigationTargetCSContext target = nav.navigationTargetCS();
     if (target instanceof VitruvOCLParser.PropertyNavContext prop) {
       String name = prop.propertyAccess().propertyName.getText();

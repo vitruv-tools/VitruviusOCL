@@ -21,6 +21,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.function.Function;
+import org.antlr.v4.runtime.ParserRuleContext;
 import org.eclipse.emf.common.util.Enumerator;
 import org.eclipse.emf.ecore.EEnum;
 import org.eclipse.emf.ecore.EEnumLiteral;
@@ -69,24 +70,53 @@ final class NavigationEvaluation {
       if (nav.AT_PRE() != null) {
         continue;
       }
-      boolean nextIsAtPre = i + 1 < navChain.size() && navChain.get(i + 1).AT_PRE() != null;
-      VitruvOCLParser.UnknownOpCSContext metaStep = nextIsAtPre ? metaLevelStep(nav) : null;
-      if (nextIsAtPre
-          && nav.navigationTargetCS() instanceof VitruvOCLParser.PropertyNavContext propNav) {
-        currentValue = transactions.preStateProperty(propNav, currentValue);
-      } else if (metaStep != null) {
-        currentValue = mirrors.evaluate(metaStep, currentValue, true);
-      } else {
-        currentValue = step(nav, currentValue);
+      if (nav.metaNavigationCS() != null) {
+        currentValue = shorthand(nav, nav.metaNavigationCS(), currentValue);
+        continue;
       }
+      boolean nextIsAtPre = i + 1 < navChain.size() && navChain.get(i + 1).AT_PRE() != null;
+      currentValue = target(nav.navigationTargetCS(), currentValue, nextIsAtPre);
     }
     return currentValue;
   }
 
-  /** The meta-level operation call of {@code nav} (#32), or {@code null} for any other step. */
+  /**
+   * Evaluates the shorthand {@code x.#first.s1. … .sn#} (#33) like its long form {@code
+   * x.introspect().first.s1. … .sn[.element()]}: {@code element()} is applied exactly when the
+   * type checker typed the end of the chain as mirrors.
+   */
+  private Value shorthand(
+      VitruvOCLParser.NavigationChainCSContext nav,
+      VitruvOCLParser.MetaNavigationCSContext meta,
+      Value receiver) {
+    Value current = mirrors.introspect(receiver, context.nodeType(meta));
+    boolean firstIsAtPre = !meta.steps.isEmpty() && meta.steps.get(0).AT_PRE() != null;
+    current = target(meta.first, current, firstIsAtPre);
+    current = navigate(meta.steps, current);
+    ParserRuleContext last = meta.steps.isEmpty() ? meta.first : meta.steps.getLast();
+    return mirrors.closeShorthand(current, context.nodeType(last), context.nodeType(nav));
+  }
+
+  /**
+   * Evaluates the step {@code .target} on {@code receiver}; with {@code preState} (the step is
+   * directly followed by {@code @pre}) a property or meta-level step reads the pre-state.
+   */
+  private Value target(
+      VitruvOCLParser.NavigationTargetCSContext target, Value receiver, boolean preState) {
+    if (preState && target instanceof VitruvOCLParser.PropertyNavContext propNav) {
+      return transactions.preStateProperty(propNav, receiver);
+    }
+    VitruvOCLParser.UnknownOpCSContext metaStep = preState ? metaLevelStep(target) : null;
+    if (metaStep != null) {
+      return mirrors.evaluate(metaStep, receiver, true);
+    }
+    return step(target, receiver);
+  }
+
+  /** The meta-level operation call of {@code target} (#32), or {@code null} for any other. */
   private static VitruvOCLParser.UnknownOpCSContext metaLevelStep(
-      VitruvOCLParser.NavigationChainCSContext nav) {
-    if (nav.navigationTargetCS() instanceof VitruvOCLParser.OperationNavContext op
+      VitruvOCLParser.NavigationTargetCSContext target) {
+    if (target instanceof VitruvOCLParser.OperationNavContext op
         && op.operationCall() instanceof VitruvOCLParser.UnknownOperationContext call
         && MirrorOperationEvaluation.handles(call.unknownOpCS())) {
       return call.unknownOpCS();
@@ -95,9 +125,8 @@ final class NavigationEvaluation {
   }
 
   /** Evaluates one navigation step on {@code receiver}, dispatching on the step's target. */
-  private Value step(VitruvOCLParser.NavigationChainCSContext ctx, Value receiver) {
+  private Value step(VitruvOCLParser.NavigationTargetCSContext target, Value receiver) {
     // dispatch on the target's alternative directly (no visitor allocated per step and element)
-    VitruvOCLParser.NavigationTargetCSContext target = ctx.navigationTargetCS();
     if (target instanceof VitruvOCLParser.PropertyNavContext property) {
       return property(property, receiver);
     }
@@ -107,7 +136,7 @@ final class NavigationEvaluation {
     if (target instanceof VitruvOCLParser.LifecycleNavContext lifecycle) {
       return context.evaluateWithReceiver(receiver, lifecycle.lifecyclePredicateCS());
     }
-    throw new IllegalStateException("Unexpected navigation step: " + ctx.getText());
+    throw new IllegalStateException("Unexpected navigation step: " + target.getText());
   }
 
   /**

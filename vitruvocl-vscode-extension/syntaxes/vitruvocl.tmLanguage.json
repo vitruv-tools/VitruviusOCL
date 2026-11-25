@@ -251,6 +251,11 @@
                     "match": "\\b(introspect|element|eClass|eContainer|eContents|eAllContents|eContainingFeature|eGet)\\b(?=\\s*\\()"
                 },
                 {
+                    "comment": "Shorthand #…# for linguistic navigation (#33): x.#eContainer()# = x.introspect().eContainer().element()",
+                    "name": "keyword.operator.meta.vitruvocl",
+                    "match": "#"
+                },
+                {
                     "comment": "Object-lifecycle predicates — post-block only (see @pre above)",
                     "name": "support.function.ocl.vitruvocl",
                     "match": "\\b(OCLisNew|OCLisModified|OCLisDeleted)\\b"

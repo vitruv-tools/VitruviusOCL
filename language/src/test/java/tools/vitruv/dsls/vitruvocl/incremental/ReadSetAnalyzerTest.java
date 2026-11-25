@@ -21,6 +21,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Set;
 import org.eclipse.emf.ecore.EClass;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import tools.vitruv.dsls.vitruvocl.incremental.analysis.ReadSet;
 import tools.vitruv.dsls.vitruvocl.incremental.support.EdgeFixture;
 
@@ -117,6 +119,24 @@ class ReadSetAnalyzerTest {
     assertFalse(
         readSet("context edge::Item inv: @message \"{self.name}\" self.value >= 0")
             .requiresFullEvaluation());
+  }
+
+  /**
+   * The meta-level reads of linguistic navigation are not tracked: a shorthand {@code #…#} (#33)
+   * forces full evaluation like its long form, also if its steps hold iterators, and compiling it
+   * does not fail in the path and polarity analyses.
+   */
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "context edge::Item inv: self.#eContainer()#.isEmpty() or true",
+        "context edge::Root inv: self.items.#eClass()#.name.includes(\"SubA\")",
+        "context edge::Root inv: self.#eContents().select(m | m.eClass().name == \"SubA\")#"
+            + ".size() >= 0",
+        "context edge::Root inv: self.introspect().eContents().element().size() >= 0"
+      })
+  void linguisticNavigationForcesFullEvaluation(String constraint) {
+    assertTrue(readSet(constraint).requiresFullEvaluation(), constraint);
   }
 
   @Test

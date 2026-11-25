@@ -1277,12 +1277,65 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
     if (ctx.AT_PRE() != null) {
       return lifecycle.atPre(ctx);
     }
+    if (ctx.metaNavigationCS() != null) {
+      return typeShorthand(ctx, ctx.metaNavigationCS());
+    }
+    return typeStep(ctx, ctx.navigationTargetCS());
+  }
+
+  /** Types one navigation step {@code .target} on the receiver on top of the stack. */
+  private Type typeStep(ParserRuleContext step, VitruvOCLParser.NavigationTargetCSContext target) {
     // values of statically unknown type (eGet results, #31) must be cast before use
-    if (mirrors.rejectsUseOfUnknown(ctx)) {
-      nodeTypes.put(ctx, Type.ERROR);
+    if (mirrors.rejectsUseOfUnknown(target)) {
+      nodeTypes.put(step, Type.ERROR);
       return Type.ERROR;
     }
-    return visit(ctx.navigationTargetCS());
+    return visit(target);
+  }
+
+  /**
+   * Types the shorthand {@code x.#e1. … .en#} (#33) like its long form {@code
+   * x.introspect().e1. … .en[.element()]}, without rewriting the tree, so that every error points
+   * to the original text. The type of {@code x.introspect()} is recorded for the shorthand node,
+   * that of the whole step for {@code nav}.
+   */
+  private Type typeShorthand(
+      VitruvOCLParser.NavigationChainCSContext nav, VitruvOCLParser.MetaNavigationCSContext meta) {
+    if (nav.getParent() instanceof VitruvOCLParser.MetaNavigationCSContext) {
+      reportError(
+          meta.open,
+          "Nested '#…#' is not allowed: a '#…#' already navigates on the meta-level — write the"
+              + " steps without the inner '#', e.g. 'x.#eContainer().eContents()#'");
+      nodeTypes.put(nav, Type.ERROR);
+      return Type.ERROR;
+    }
+    if (mirrors.rejectsUseOfUnknown(meta)) {
+      nodeTypes.put(nav, Type.ERROR);
+      return Type.ERROR;
+    }
+    Type current = mirrors.openShorthand(meta, receiverStack.peek());
+    nodeTypes.put(meta, current);
+    if (current == Type.ERROR) {
+      nodeTypes.put(nav, Type.ERROR);
+      return Type.ERROR;
+    }
+    receiverStack.push(current);
+    try {
+      current = typeStep(meta.first, meta.first);
+      nodeTypes.put(meta.first, current);
+      for (VitruvOCLParser.NavigationChainCSContext step : meta.steps) {
+        receiverStack.pop();
+        receiverStack.push(current);
+        current = visit(step);
+        nodeTypes.put(step, current);
+      }
+    } finally {
+      receiverStack.pop();
+    }
+    Type result =
+        current == Type.ERROR ? Type.ERROR : MirrorOperationTyping.closeShorthand(current);
+    nodeTypes.put(nav, result);
+    return result;
   }
 
   /**

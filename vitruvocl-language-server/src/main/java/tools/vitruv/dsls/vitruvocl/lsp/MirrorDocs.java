@@ -51,6 +51,9 @@ final class MirrorDocs {
           + " `String`; cast the values of an enum attribute to their enumeration, e.g."
           + " `oclAsType(Color)` or `oclAsType(pkg::Color)`.";
 
+  /** The token of the shorthand {@code #…#} (#33); hovering either {@code #} shows its doc. */
+  static final String SHORTHAND = "#";
+
   private MirrorDocs() {}
 
   /**
@@ -61,6 +64,24 @@ final class MirrorDocs {
    */
   static Map<String, OperationDoc> operationDocs() {
     Map<String, OperationDoc> docs = new LinkedHashMap<>();
+    docs.put(
+        SHORTHAND,
+        new OperationDoc(
+            "x.#e1. … .en#",
+            "Shorthand for linguistic navigation: `x.#e1. … .en#` means"
+                + " `x.introspect().e1. … .en`, followed by `element()` if the chain ends on"
+                + " mirrors (element-wise for collections). If it ends on an Ecore object or a"
+                + " plain value, e.g. `x.#eClass().name#`, the closing `#` adds nothing. The steps"
+                + " inside"
+                + " are mirror operations ("
+                + mirrorOperationList()
+                + "); `#…#` cannot be nested.\n\n"
+                + "```ocl\n"
+                + "self.#eContainer()#            -- self.introspect().eContainer().element()\n"
+                + "self.#eClass().name#           -- self.introspect().eClass().name\n"
+                + "```",
+            "The model elements, Ecore objects or values the chain ends on",
+            List.of()));
     docs.put(
         MirrorOperations.INTROSPECT,
         new OperationDoc(

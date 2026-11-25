@@ -18,6 +18,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.antlr.v4.runtime.tree.ParseTree;
 import org.antlr.v4.runtime.tree.ParseTreeProperty;
+import org.antlr.v4.runtime.tree.TerminalNode;
 import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EClassifier;
 import org.eclipse.emf.ecore.EPackage;
@@ -26,6 +27,7 @@ import org.eclipse.lsp4j.CompletionItem;
 import org.eclipse.lsp4j.CompletionItemKind;
 import org.eclipse.lsp4j.InsertTextFormat;
 import org.eclipse.lsp4j.Position;
+import tools.vitruv.dsls.vitruvocl.VitruvOCLParser;
 import tools.vitruv.dsls.vitruvocl.adapter.emf.MetamodelWrapper;
 import tools.vitruv.dsls.vitruvocl.operations.OclOperation;
 import tools.vitruv.dsls.vitruvocl.operations.OclOperation.Family;
@@ -132,6 +134,7 @@ public class CompletionProvider {
             () -> packageClassNameCompletions(textBefore),
             () -> classFeatureCompletions(textBefore),
             () -> selfFeatureCompletions(textBefore, documentText, cursor),
+            () -> shorthandOpenCompletions(textBefore, cursor, lastAnalysis),
             () -> dotCompletions(textBefore, cursor, lastAnalysis));
 
     for (Supplier<Optional<List<CompletionItem>>> candidate : candidates) {
@@ -287,6 +290,38 @@ public class CompletionProvider {
     }
     EClass eClass = wrapper.resolveEClass(matchedPkg, matchedClass);
     return eClass != null ? Optional.of(featuresFor(eClass)) : Optional.empty();
+  }
+
+  /**
+   * {@code x.#} — the shorthand {@code #…#} (#33) opens the meta-level on {@code x}, so its first
+   * step is a mirror operation (offered if {@code x} holds model elements).
+   */
+  private Optional<List<CompletionItem>> shorthandOpenCompletions(
+      String textBefore, Position cursor, DocumentAnalysis lastAnalysis) {
+    if (!textBefore.endsWith("#")) {
+      return Optional.empty();
+    }
+    if (!textBefore.endsWith(".#")) {
+      return Optional.of(List.of()); // the closing '#' (or a stray one): nothing to complete
+    }
+    if (lastAnalysis == null || lastAnalysis.getNodeTypes() == null) {
+      return Optional.of(MirrorCompletions.mirrorOperationItems());
+    }
+    // the receiver ends just before ".#"
+    int receiverEnd = cursor.getCharacter() - 3;
+    if (receiverEnd < 0) {
+      return Optional.of(List.of());
+    }
+    ParseTree node = NodeFinder.findAt(lastAnalysis.getTree(), cursor.getLine(), receiverEnd);
+    for (ParseTree current = node; current != null; current = current.getParent()) {
+      Type type = lastAnalysis.getNodeTypes().get(current);
+      if (type != null) {
+        Type member = type.isCollection() ? type.getElementType() : type;
+        return Optional.of(
+            member.isMetaclassType() ? MirrorCompletions.mirrorOperationItems() : List.of());
+      }
+    }
+    return Optional.of(MirrorCompletions.mirrorOperationItems());
   }
 
   /**
@@ -669,6 +704,12 @@ public class CompletionProvider {
     ParseTreeProperty<Type> nodeTypes = analysis.getNodeTypes();
     ParseTree node =
         NodeFinder.findAt(analysis.getTree(), beforeDot.getLine(), beforeDot.getCharacter());
+    // after the closing '#' of a shorthand (#33) the whole step counts, not its mirror inside
+    if (node instanceof TerminalNode terminal
+        && node.getParent() instanceof VitruvOCLParser.MetaNavigationCSContext meta
+        && terminal.getSymbol() == meta.close) {
+      node = meta.getParent();
+    }
 
     while (node != null) {
       Type type = nodeTypes.get(node);

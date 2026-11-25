@@ -127,6 +127,62 @@ class MirrorEditorSupportTest {
         .isTrue();
   }
 
+  // ── Shorthand #…# (#33) ───────────────────────────────────────────────────
+
+  @Test
+  void openingHashOffersMirrorOperations() {
+    String text = HEADER + "self.#eContainer()#.isEmpty()";
+    DocumentAnalysis analysis = analyzer.analyze(text);
+    Position cursor = new Position(1, "self.#".length());
+
+    List<CompletionItem> items =
+        new CompletionProvider(wrapper).getCompletions(text, cursor, analysis);
+
+    assertThat(items)
+        .extracting(i -> i.getFilterText() != null ? i.getFilterText() : i.getLabel())
+        .containsAll(mirrorNames())
+        .doesNotContain("mass", "introspect");
+  }
+
+  @Test
+  void openingHashOnADataValueOffersNothing() {
+    String text = HEADER + "self.mass.#eClass()#.isEmpty()";
+    DocumentAnalysis analysis = analyzer.analyze(text);
+    Position cursor = new Position(1, "self.mass.#".length());
+
+    assertThat(new CompletionProvider(wrapper).getCompletions(text, cursor, analysis)).isEmpty();
+  }
+
+  @Test
+  void insideTheShorthandStepsAreOnMirrors() {
+    assertThat(completeAfter("self.#eContainer()", "eClass()#.isEmpty()"))
+        .containsAll(mirrorNames())
+        .doesNotContain("mass");
+  }
+
+  @Test
+  void afterTheClosingHashTheResultCounts() {
+    // self.#eContainer()# is the (optional) container element, not its mirror: no meta-level
+    // operations any more, but the operations of an ordinary value
+    List<String> names = completeAfter("self.#eContainer()#", "isEmpty()");
+
+    assertThat(names).contains("isEmpty", "oclIsKindOf").doesNotContain("eClass", "element");
+  }
+
+  @Test
+  void closingHashOpensNoPopup() {
+    String text = HEADER + "self.#eContainer()#.isEmpty()";
+    DocumentAnalysis analysis = analyzer.analyze(text);
+    Position cursor = new Position(1, "self.#eContainer()#".length());
+
+    assertThat(new CompletionProvider(wrapper).getCompletions(text, cursor, analysis)).isEmpty();
+  }
+
+  @Test
+  void vscodeGrammarHighlightsTheShorthand() throws IOException {
+    assertThat(Files.readString(TM_GRAMMAR)).contains("\"match\": \"#\"");
+  }
+
   // ── Go-to-definition ──────────────────────────────────────────────────────
 
   @Test

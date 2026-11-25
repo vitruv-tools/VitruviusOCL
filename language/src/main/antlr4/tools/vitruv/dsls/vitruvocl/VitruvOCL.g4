@@ -165,8 +165,20 @@ prefixedExpCS
 navigationChainCS
 :
     '.' navigationTargetCS
+    | '.' metaNavigationCS
     | AT_PRE
 ;
+
+// Shorthand for linguistic navigation (#33): 'x.#e1. … .en#' means 'x.introspect().e1. … .en',
+// followed by 'element()' if the chain ends on mirrors. The steps inside are ordinary navigation
+// steps; a nested '#…#' among them parses (as a navigationChainCS) and is rejected by the type
+// checker with a precise message.
+metaNavigationCS
+:
+    open=HASH first=navigationTargetCS steps+=navigationChainCS* close=HASH
+;
+
+HASH: '#';
 
 // operationCall must come before propertyAccess: for 'x.op(arg)' with an operation name that is not
 // a keyword (e.g. the mirror operation 'eGet(f)', #31), ANTLR would otherwise prefer the property
