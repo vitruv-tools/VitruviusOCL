@@ -32,13 +32,16 @@ import tools.vitruv.dsls.vitruvocl.common.ErrorCollector;
 import tools.vitruv.dsls.vitruvocl.evaluator.transaction.TransactionModel;
 import tools.vitruv.dsls.vitruvocl.evaluator.value.OCLElement;
 import tools.vitruv.dsls.vitruvocl.evaluator.value.Value;
+import tools.vitruv.dsls.vitruvocl.introspection.ClassOperations;
 import tools.vitruv.dsls.vitruvocl.model.ModelAccess;
 import tools.vitruv.dsls.vitruvocl.symboltable.AbstractPhaseVisitor;
 import tools.vitruv.dsls.vitruvocl.symboltable.LocalScope;
 import tools.vitruv.dsls.vitruvocl.symboltable.Scope;
 import tools.vitruv.dsls.vitruvocl.symboltable.SymbolTable;
 import tools.vitruv.dsls.vitruvocl.symboltable.VariableSymbol;
+import tools.vitruv.dsls.vitruvocl.typechecker.TypeNames;
 import tools.vitruv.dsls.vitruvocl.types.Type;
+import tools.vitruv.dsls.vitruvocl.types.UnionClasses;
 
 /**
  * Phase 3 visitor that evaluates OCL expressions and produces runtime values.
@@ -298,7 +301,8 @@ public class EvaluationVisitor extends AbstractPhaseVisitor<Value> {
     this.mirrors = new MirrorOperationEvaluation(new EvaluationContext(), transaction);
     this.navigation = new NavigationEvaluation(new EvaluationContext(), transactions, mirrors);
     this.metamodelOperations =
-        new MetamodelOperationEvaluation(new EvaluationContext(), nodeTypes, this::instancesOf);
+        new MetamodelOperationEvaluation(
+            new EvaluationContext(), nodeTypes, this::instancesOf, specification);
   }
 
   /**
@@ -366,6 +370,14 @@ public class EvaluationVisitor extends AbstractPhaseVisitor<Value> {
    * start at a {@code contextDeclCS}) falls back to a single-type request.
    */
   private List<EObject> instancesOf(EClass eClass) {
+    if (UnionClasses.isUnion(eClass)) {
+      // a context list {A, B} (#34): the instances of the members, each once
+      java.util.Set<EObject> union = new java.util.LinkedHashSet<>();
+      for (EClass member : UnionClasses.members(eClass)) {
+        union.addAll(instancesOf(member));
+      }
+      return new ArrayList<>(union);
+    }
     if (!prescannedTypes.contains(eClass)) {
       return specification.getAllInstances(eClass);
     }
@@ -414,7 +426,9 @@ public class EvaluationVisitor extends AbstractPhaseVisitor<Value> {
     // Retrieve all instances of the context type from the metamodel (or the incremental
     // evaluator's relevant subset of them, if an override is installed)
     List<EObject> instances =
-        contextInstanceOverride != null ? contextInstanceOverride.apply(ctx) : instancesOf(eClass);
+        contextInstanceOverride != null
+            ? contextInstanceOverride.apply(ctx)
+            : metamodelOperations.extension(eClass);
     List<OCLElement> allResults = new ArrayList<>();
 
     // Everything that does not depend on the instance is set up once, not per instance: the
@@ -1166,6 +1180,9 @@ public class EvaluationVisitor extends AbstractPhaseVisitor<Value> {
     if (MirrorOperationEvaluation.handles(ctx)) {
       return mirrors.evaluate(ctx, receiverStack.peek(), false);
     }
+    if (ClassOperations.lookup(ctx.opName.getText()).isPresent()) {
+      return metamodelOperations.classOperation(ctx, receiverStack.peek());
+    }
     return super.visitUnknownOpCS(ctx);
   }
 
@@ -1537,6 +1554,26 @@ public class EvaluationVisitor extends AbstractPhaseVisitor<Value> {
     return metamodelOperations.isKindOf(ctx);
   }
 
+  /** Evaluates {@code oclIsIndirectKindOf(T)} (#34), see {@link MetamodelOperationEvaluation}. */
+  @Override
+  public Value visitOclIsIndirectKindOfOp(VitruvOCLParser.OclIsIndirectKindOfOpContext ctx) {
+    return metamodelOperations.isIndirectKindOf(ctx);
+  }
+
+  /** Evaluates {@code allDirectInstances()} (#34), see {@link MetamodelOperationEvaluation}. */
+  @Override
+  public Value visitAllDirectInstancesOp(VitruvOCLParser.AllDirectInstancesOpContext ctx) {
+    return metamodelOperations.classifierInstances(
+        ctx, MetamodelOperationEvaluation.Extent.DIRECT);
+  }
+
+  /** Evaluates {@code allIndirectInstances()} (#34), see {@link MetamodelOperationEvaluation}. */
+  @Override
+  public Value visitAllIndirectInstancesOp(VitruvOCLParser.AllIndirectInstancesOpContext ctx) {
+    return metamodelOperations.classifierInstances(
+        ctx, MetamodelOperationEvaluation.Extent.INDIRECT);
+  }
+
   /** Evaluates {@code oclIsTypeOf(T)}. See {@link MetamodelOperationEvaluation#isTypeOf}. */
   @Override
   public Value visitOclIsTypeOfOp(VitruvOCLParser.OclIsTypeOfOpContext ctx) {
@@ -1566,6 +1603,14 @@ public class EvaluationVisitor extends AbstractPhaseVisitor<Value> {
     // First try: metaclass type
     org.eclipse.emf.ecore.EClass eClass = specification.resolveEClass(metamodel, className);
     if (eClass != null) {
+      if (TypeNames.isClassValue(ctx)) {
+        // a type name in value position is its EClass (#34)
+        Value classValue =
+            Value.of(
+                List.of(new OCLElement.MetaclassValue(eClass)),
+                Type.metaclassType(org.eclipse.emf.ecore.EcorePackage.Literals.ECLASS));
+        return navigation.navigate(ctx.navigationChainCS(), classValue);
+      }
       return navigation.navigate(
           ctx.navigationChainCS(), Value.of(List.of(), Type.metaclassType(eClass)));
     }

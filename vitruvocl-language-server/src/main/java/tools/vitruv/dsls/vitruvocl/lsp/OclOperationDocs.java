@@ -619,6 +619,15 @@ public final class OclOperationDocs {
             param("type", T_OCL_TYPE, "The metaclass to test against (e.g. `JavaMM::Class`)")));
 
     m.put(
+        "oclIsIndirectKindOf",
+        op(
+            "OclAny.oclIsIndirectKindOf(type: " + T_OCL_TYPE + ") → " + T_BOOLEAN,
+            "Tests whether the object is an instance of a proper subtype of `type` — a kind of"
+                + " `type`, but not exactly of type `type` (`oclIsKindOf` and not `oclIsTypeOf`).",
+            "`true` if `self` is an instance of a proper subtype of `type`",
+            param("type", T_OCL_TYPE, "The metaclass to test against (e.g. `JavaMM::Class`)")));
+
+    m.put(
         "oclIsTypeOf",
         op(
             "OclAny.oclIsTypeOf(type: " + T_OCL_TYPE + ") → " + T_BOOLEAN,
@@ -653,6 +662,24 @@ public final class OclOperationDocs {
                 + " all its subclasses. Resolved against the currently loaded model instance files."
                 + " Results are cached per EClass for performance.",
             "A `Set` containing every instance of `MetaClass` in the loaded models"));
+
+    m.put(
+        "allDirectInstances",
+        op(
+            "MetaClass.allDirectInstances() → OrderedSet<MetaClass>",
+            "Returns the instances whose class is exactly `MetaClass` — not those of its"
+                + " subclasses. Empty for an abstract class. For an Ecore class such as"
+                + " `ecore::EClass` it ranges over the elements of the registered metamodels.",
+            "An `OrderedSet` of the direct instances of `MetaClass`"));
+
+    m.put(
+        "allIndirectInstances",
+        op(
+            "MetaClass.allIndirectInstances() → OrderedSet<MetaClass>",
+            "Returns the instances of proper subclasses of `MetaClass` — not those whose class is"
+                + " exactly `MetaClass`. `allInstances()` is the union of `allDirectInstances()`"
+                + " and `allIndirectInstances()`.",
+            "An `OrderedSet` of the indirect instances of `MetaClass`"));
 
     // ------------------------------------------------------------------
     // pre/post constraint blocks and the @pre postfix operator
@@ -940,6 +967,7 @@ public final class OclOperationDocs {
 
     // Linguistic navigation (#31): introspect(), element() and the mirror whitelist
     m.putAll(MirrorDocs.operationDocs());
+    m.putAll(MirrorDocs.classOperationDocs());
 
     DOCS = Collections.unmodifiableMap(m);
   }

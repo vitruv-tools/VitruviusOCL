@@ -14,8 +14,10 @@
 package tools.vitruv.dsls.vitruvocl.typechecker;
 
 import org.antlr.v4.runtime.ParserRuleContext;
+import org.eclipse.emf.ecore.EcorePackage;
 import tools.vitruv.dsls.vitruvocl.VitruvOCLParser;
 import tools.vitruv.dsls.vitruvocl.types.Type;
+import tools.vitruv.dsls.vitruvocl.types.UnionClasses;
 
 /**
  * Type rules of the operations on metaclasses and runtime types: {@code allInstances()}, {@code
@@ -38,19 +40,64 @@ final class MetamodelOperationTyping {
    * @return OrderedSet(MetaclassType), or Type.ERROR
    */
   Type allInstances(VitruvOCLParser.AllInstancesOpContext ctx) {
+    return allInstances(ctx, "allInstances");
+  }
+
+  /**
+   * Type checks a classifier operation {@code allInstances()}, {@code allDirectInstances()} (#34:
+   * instances whose class is exactly the receiver) or {@code allIndirectInstances()} (instances of
+   * proper subclasses): {@code OrderedSet(T)} for a metaclass receiver {@code T}.
+   *
+   * @param ctx the operation node
+   * @param name the operation name, for the error message
+   * @return OrderedSet(MetaclassType), or Type.ERROR
+   */
+  Type allInstances(ParserRuleContext ctx, String name) {
     Type receiverType = context.receiver();
     if (receiverType == Type.ERROR) {
       return Type.ERROR; // already reported upstream
     }
 
     if (!receiverType.isMetaclassType()) {
-      context.error(ctx, "allInstances() requires metaclass receiver");
+      context.error(ctx, name + "() requires metaclass receiver");
+      return Type.ERROR;
+    }
+    if (receiverType.getEClass() == EcorePackage.Literals.ECLASS && !followsTypeName(ctx)) {
+      // a computed class (#34): its instances are c.oclInstances(); c.allInstances() would mean
+      // "all classes of all registered metamodels"
+      context.error(
+          ctx,
+          name
+              + "() needs a type name as receiver, e.g. 'pkg::C."
+              + name
+              + "()'; for a class computed as a value use 'c.oclInstances()'");
+      return Type.ERROR;
+    }
+    if (UnionClasses.isUnion(receiverType.getEClass())) {
+      context.error(
+          ctx,
+          name + "() is not defined on a context list " + receiverType + " — name one class");
       return Type.ERROR;
     }
 
     Type resultType = Type.orderedSet(receiverType);
     context.recordType(ctx, resultType);
     return resultType;
+  }
+
+  /**
+   * Whether the classifier operation {@code ctx} is the first step after a type name, as in {@code
+   * pkg::C.allInstances()} (also for {@code ecore::EClass.allInstances()}).
+   */
+  private static boolean followsTypeName(ParserRuleContext ctx) {
+    ParserRuleContext current = ctx;
+    while (current != null && !(current instanceof VitruvOCLParser.NavigationChainCSContext)) {
+      current = current.getParent();
+    }
+    return current != null
+        && current.getParent() instanceof VitruvOCLParser.PrefixedQualifiedContext qualified
+        && !qualified.navigationChainCS().isEmpty()
+        && qualified.navigationChainCS().get(0) == current;
   }
 
   /**
@@ -70,6 +117,17 @@ final class MetamodelOperationTyping {
    * @return {@code !Boolean!} or a Boolean collection, see {@link #typeTest}
    */
   Type isTypeOf(VitruvOCLParser.OclIsTypeOfOpContext ctx) {
+    return typeTest(ctx, ctx.type);
+  }
+
+  /**
+   * Type checks {@code oclIsIndirectKindOf(T)} like the other type tests. It holds for an instance
+   * of a proper subtype of T (#34).
+   *
+   * @param ctx The oclIsIndirectKindOf operation node
+   * @return {@code !Boolean!} or a Boolean collection, see {@link #typeTest}
+   */
+  Type isIndirectKindOf(VitruvOCLParser.OclIsIndirectKindOfOpContext ctx) {
     return typeTest(ctx, ctx.type);
   }
 

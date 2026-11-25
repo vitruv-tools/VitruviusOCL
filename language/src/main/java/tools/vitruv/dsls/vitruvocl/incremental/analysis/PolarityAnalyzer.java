@@ -28,6 +28,7 @@ import org.eclipse.emf.ecore.EReference;
 import org.eclipse.emf.ecore.EStructuralFeature;
 import tools.vitruv.dsls.vitruvocl.VitruvOCLParser;
 import tools.vitruv.dsls.vitruvocl.types.Type;
+import tools.vitruv.dsls.vitruvocl.types.UnionClasses;
 
 /**
  * Computes the {@link PseSet} of a type-checked constraint (incremental level 2) by annotating the
@@ -121,7 +122,12 @@ public final class PolarityAnalyzer {
 
   private void visitContext(VitruvOCLParser.ClassifierContextCSContext ctx) {
     currentContext = ReadSetAnalyzer.elementClass(nodeTypes.get(ctx));
-    if (currentContext == null) {
+    if (currentContext != null && UnionClasses.isUnion(currentContext)) {
+      // a context list {A, B} (#34) is evaluated fully (see ReadSetAnalyzer)
+      UnionClasses.members(currentContext).forEach(insertSensitive::add);
+      currentContext = null;
+      unknownExtension = true;
+    } else if (currentContext == null) {
       unknownExtension = true;
     } else {
       // Tab. 3.4, "Access self variable": InsertET of the context type in rows + and −

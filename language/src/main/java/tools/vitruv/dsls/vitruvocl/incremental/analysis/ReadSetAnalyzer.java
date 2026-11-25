@@ -28,7 +28,9 @@ import org.antlr.v4.runtime.tree.ParseTreeProperty;
 import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EReference;
 import tools.vitruv.dsls.vitruvocl.VitruvOCLParser;
+import tools.vitruv.dsls.vitruvocl.model.RegisteredMetamodels;
 import tools.vitruv.dsls.vitruvocl.types.Type;
+import tools.vitruv.dsls.vitruvocl.types.UnionClasses;
 
 /**
  * Computes the {@link ReadSet} of a type-checked constraint (incremental level 1).
@@ -163,6 +165,11 @@ public final class ReadSetAnalyzer {
     EClass contextClass = elementClass(nodeTypes.get(ctx));
     if (contextClass == null) {
       unknownExtension = true;
+    } else if (UnionClasses.isUnion(contextClass)) {
+      // a context list {A, B} (#34): reads on self are not attributable to one class, so the
+      // constraint is evaluated fully, over the extensions of all members
+      extensionTypes.addAll(UnionClasses.members(contextClass));
+      hasErrorNodes = true;
     } else {
       extensionTypes.add(contextClass);
     }
@@ -231,6 +238,10 @@ public final class ReadSetAnalyzer {
         } else {
           extensionTypes.add(type);
         }
+        if (RegisteredMetamodels.isEcoreClass(type)) {
+          // the registered metamodels (#34) change without model events: evaluate fully
+          hasErrorNodes = true;
+        }
         if (nodeTypes.get(nav) == null && chainType != null) {
           EClass evaluatorType = elementClass(chainType);
           if (evaluatorType != null) {
@@ -243,15 +254,22 @@ public final class ReadSetAnalyzer {
     }
   }
 
+  /** The classifier operations, which depend on the extension of their receiver class. */
+  private static final java.util.Set<String> CLASSIFIER_OPERATIONS =
+      java.util.Set.of("allInstances", "allDirectInstances", "allIndirectInstances");
+
   static boolean isAllInstances(VitruvOCLParser.OperationCallContext call) {
+    // allDirectInstances()/allIndirectInstances() (#34) depend on the same extension
     if (call instanceof VitruvOCLParser.CollectionOperationContext coll) {
-      return coll.collectionOpCS() instanceof VitruvOCLParser.AllInstancesOpContext;
+      return coll.collectionOpCS() instanceof VitruvOCLParser.AllInstancesOpContext
+          || coll.collectionOpCS() instanceof VitruvOCLParser.AllDirectInstancesOpContext
+          || coll.collectionOpCS() instanceof VitruvOCLParser.AllIndirectInstancesOpContext;
     }
     if (call instanceof VitruvOCLParser.NoArgOpWithArgsContext noArg) {
-      return "allInstances".equals(noArg.op.getText());
+      return CLASSIFIER_OPERATIONS.contains(noArg.op.getText());
     }
     if (call instanceof VitruvOCLParser.OpMissingParensContext missing) {
-      return "allInstances".equals(missing.op.getText());
+      return CLASSIFIER_OPERATIONS.contains(missing.op.getText());
     }
     return false;
   }

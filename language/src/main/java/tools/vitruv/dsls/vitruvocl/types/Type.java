@@ -772,6 +772,11 @@ public abstract class Type {
      * among the supertypes of a class.
      */
     private boolean conformsToEClass(EClass target) {
+      if (UnionClasses.isUnion(this.eClass) && !this.eClass.equals(target)) {
+        // self of a context list {A, B} (#34) is one of the members
+        return UnionClasses.members(this.eClass).stream()
+            .allMatch(m -> new MetaclassType(m).conformsToEClass(target));
+      }
       return target == EcorePackage.Literals.EOBJECT
           || target.isSuperTypeOf(this.eClass)
           || this.eClass.equals(target);
@@ -779,6 +784,9 @@ public abstract class Type {
 
     @Override
     public String getTypeName() {
+      if (UnionClasses.isUnion(eClass)) {
+        return UnionClasses.name(eClass); // {mm::A, mm::B}
+      }
       return eClass.getEPackage().getName() + "::" + eClass.getName();
     }
 

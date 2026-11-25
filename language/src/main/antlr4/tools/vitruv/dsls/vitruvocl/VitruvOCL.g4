@@ -28,9 +28,22 @@ classifierContextCS
 :
     CONTEXT
     (ID ':')?
-    (metamodel=ID '::' className=ID | contextName=ID)
+    (metamodel=ID '::' className=ID | contextName=ID | contextTypeListCS)
     ('::' operationName=ID '(' operationParamListCS? ')' (':' returnType=typeExpCS)?)?
     invCS* preCS* postCS*
+;
+
+// 'context {A, B} inv: …' (#34): one invariant for unrelated classes; 'self' offers the features
+// that every listed class has with the same type.
+contextTypeListCS
+:
+    '{' types+=contextTypeCS (',' types+=contextTypeCS)+ '}'
+;
+
+contextTypeCS
+:
+    metamodel=ID '::' className=ID
+    | contextName=ID
 ;
 
 // Operation parameters (context Type::operation(name: Type, ...)). There is no method-invocation
@@ -318,17 +331,18 @@ operationCall
     | opName=ID '(' corrFilter=correspondenceFilterCS ')' # unknownCorrOp
     | unknownOpCS    # unknownOperation
     // Fallback: no-arg operation called with arguments — e.g. allInstances(B), size(x)
-    | op=('allInstances'|'size'|'isEmpty'|'notEmpty'|'first'|'last'|'reverse'
+    | op=('allInstances'|'allDirectInstances'|'allIndirectInstances'
+         |'size'|'isEmpty'|'notEmpty'|'first'|'last'|'reverse'
          |'asSet'|'asBag'|'asSequence'|'asOrderedSet'|'lift'
          |'abs'|'floor'|'ceiling'|'round')
       '(' args+=expCS (',' args+=expCS)* ')'              # noArgOpWithArgs
     // Fallback: ANY operation keyword used without parentheses — e.g. .notEmpty, .select, .concat
     | op=('size'|'isEmpty'|'notEmpty'|'first'|'last'|'reverse'
          |'asSet'|'asBag'|'asSequence'|'asOrderedSet'|'lift'
-         |'abs'|'floor'|'ceiling'|'round'|'allInstances'
+         |'abs'|'floor'|'ceiling'|'round'|'allInstances'|'allDirectInstances'|'allIndirectInstances'
          |'select'|'reject'|'exists'|'forAll'|'collect'|'collectNested'
          |'one'|'any'|'isUnique'|'sortedBy'|'iterate'
-         |'oclIsKindOf'|'oclIsTypeOf'|'oclAsType'
+         |'oclIsKindOf'|'oclIsTypeOf'|'oclAsType'|'oclIsIndirectKindOf'
          |'includes'|'excludes'|'includesAll'|'excludesAll'
          |'including'|'excluding'|'union'|'intersection'|'symmetricDifference'
          |'indexOf'|'at'|'append'|'prepend'|'insertAt'|'subSequence'
@@ -387,6 +401,8 @@ collectionOpCS
     | 'last' '(' ')'                                                       # lastOp
     | 'reverse' '(' ')'                                                    # reverseOp
     | 'allInstances' '(' ')'                                               # allInstancesOp
+    | 'allDirectInstances' '(' ')'                                         # allDirectInstancesOp
+    | 'allIndirectInstances' '(' ')'                                       # allIndirectInstancesOp
     | 'asSet' '(' ')'                                                      # asSetOp
     | 'asBag' '(' ')'                                                      # asBagOp
     | 'asSequence' '(' ')'                                                 # asSequenceOp
@@ -479,6 +495,7 @@ stringOpCS
 typeOpCS
 :
     'oclIsKindOf' '(' type=typeExpCS ')'    # oclIsKindOfOp
+    | 'oclIsIndirectKindOf' '(' type=typeExpCS ')'  # oclIsIndirectKindOfOp
     | 'oclIsTypeOf' '(' type=typeExpCS ')'  # oclIsTypeOfOp
     | 'oclAsType' '(' type=typeExpCS ')'    # oclAsTypeOp
 ;

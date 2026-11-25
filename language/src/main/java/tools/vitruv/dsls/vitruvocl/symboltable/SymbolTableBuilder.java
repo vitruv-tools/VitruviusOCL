@@ -223,7 +223,17 @@ public class SymbolTableBuilder extends AbstractPhaseVisitor<Void> {
   public Void visitClassifierContextCS(VitruvOCLParser.ClassifierContextCSContext ctx) {
     // Resolve context type (qualified or unqualified name)
     Type contextType;
-    if (ctx.metamodel != null && ctx.className != null) {
+    if (ctx.contextTypeListCS() != null) {
+      // Context list {A, B} (#34): self is of the union type of the listed classes
+      ContextTypes.Resolution resolution = ContextTypes.resolve(ctx, symbolTable);
+      for (ContextTypes.Problem problem : resolution.problems()) {
+        errors.add(problem.token(), problem.message(), ErrorSeverity.ERROR, PHASE_TAG);
+      }
+      if (resolution.type() == null) {
+        return null;
+      }
+      contextType = resolution.type();
+    } else if (ctx.metamodel != null && ctx.className != null) {
       // Qualified: metamodel::ClassName
       String qualifiedName = ctx.metamodel.getText() + "::" + ctx.className.getText();
       contextType = symbolTable.lookupType(qualifiedName);

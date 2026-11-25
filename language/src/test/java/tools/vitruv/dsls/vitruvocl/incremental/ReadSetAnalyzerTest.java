@@ -21,8 +21,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Set;
 import org.eclipse.emf.ecore.EClass;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.vitruv.dsls.vitruvocl.incremental.analysis.ReadSet;
 import tools.vitruv.dsls.vitruvocl.incremental.support.EdgeFixture;
 
@@ -137,6 +137,32 @@ class ReadSetAnalyzerTest {
       })
   void linguisticNavigationForcesFullEvaluation(String constraint) {
     assertTrue(readSet(constraint).requiresFullEvaluation(), constraint);
+  }
+
+  /** allDirectInstances()/allIndirectInstances() (#34) depend on the extension of the class. */
+  @Test
+  void directAndIndirectInstancesReadTheExtension() {
+    ReadSet direct = readSet("context edge::Root inv: edge::SubA.allDirectInstances().size() >= 0");
+    ReadSet indirect =
+        readSet("context edge::Root inv: edge::Item.allIndirectInstances().size() >= 0");
+    assertTrue(direct.extensionTypes().contains(cls("SubA")), direct.extensionTypes().toString());
+    assertTrue(indirect.extensionTypes().contains(cls("Item")));
+  }
+
+  /** A context list {A, B} (#34) is evaluated fully, over the extensions of its members. */
+  @Test
+  void contextListForcesFullEvaluation() {
+    ReadSet rs = readSet("context {edge::SubA, edge::SubB} inv: self.value > 0");
+    assertTrue(rs.requiresFullEvaluation());
+    assertTrue(rs.extensionTypes().containsAll(Set.of(cls("SubA"), cls("SubB"))));
+  }
+
+  /** The registered metamodels change without model events (#34): evaluate fully. */
+  @Test
+  void ecoreClassExtensionForcesFullEvaluation() {
+    assertTrue(
+        readSet("context edge::Root inv: ecore::EPackage.allInstances().size() > 0")
+            .requiresFullEvaluation());
   }
 
   @Test

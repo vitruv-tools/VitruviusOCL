@@ -15,9 +15,12 @@ package tools.vitruv.dsls.vitruvocl.evaluator;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
+import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.tree.ParseTreeProperty;
 import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EEnum;
@@ -27,8 +30,12 @@ import org.eclipse.emf.ecore.EcorePackage;
 import tools.vitruv.dsls.vitruvocl.VitruvOCLParser;
 import tools.vitruv.dsls.vitruvocl.evaluator.value.OCLElement;
 import tools.vitruv.dsls.vitruvocl.evaluator.value.Value;
+import tools.vitruv.dsls.vitruvocl.introspection.ClassOperations;
 import tools.vitruv.dsls.vitruvocl.model.EcoreLookup;
+import tools.vitruv.dsls.vitruvocl.model.ModelAccess;
+import tools.vitruv.dsls.vitruvocl.model.RegisteredMetamodels;
 import tools.vitruv.dsls.vitruvocl.types.Type;
+import tools.vitruv.dsls.vitruvocl.types.UnionClasses;
 
 /**
  * Runtime semantics of the operations on metaclasses and runtime types: {@code allInstances()},
@@ -45,16 +52,161 @@ final class MetamodelOperationEvaluation {
   /** The instances of an EClass in the evaluated models (prescanned by the visitor). */
   private final Function<EClass, List<EObject>> instancesOf;
 
+  /** The model access, for the elements of the registered metamodels (#34). */
+  private final ModelAccess access;
+
   /** allInstances() results per EClass, to avoid redundant model queries during evaluation. */
   private final Map<EClass, Value> allInstancesCache = new HashMap<>();
 
   MetamodelOperationEvaluation(
       OperationEvaluationContext context,
       ParseTreeProperty<Type> nodeTypes,
-      Function<EClass, List<EObject>> instancesOf) {
+      Function<EClass, List<EObject>> instancesOf,
+      ModelAccess access) {
     this.context = context;
     this.nodeTypes = nodeTypes;
     this.instancesOf = instancesOf;
+    this.access = access;
+  }
+
+  /** Which instances of the receiver class a classifier operation selects. */
+  enum Extent {
+    /** {@code allInstances()}: instances of the class or a subclass. */
+    ALL,
+    /** {@code allDirectInstances()}: instances whose class is exactly the receiver. */
+    DIRECT,
+    /** {@code allIndirectInstances()}: instances of proper subclasses. */
+    INDIRECT
+  }
+
+  // The models and metamodels do not change during one evaluation run (one instance of this class),
+  // so the class-level results of #34 are computed once per run instead of per context instance
+  // or iterator element.
+
+  /** The elements of the registered metamodels, computed on first use. */
+  private List<EObject> metamodelElements;
+
+  /** The direct subclasses of each class of the registered metamodels, computed on first use. */
+  private Map<EClass, List<EClass>> directSubclasses;
+
+  /** {@link #extension} per class. */
+  private final Map<EClass, List<EObject>> extensionCache = new HashMap<>();
+
+  /** {@link #classifierInstances} results per class and extent. */
+  private final Map<List<Object>, Value> classifierCache = new HashMap<>();
+
+  /**
+   * The instances of {@code eClass} or a subclass: model instances, or for an Ecore class (e.g.
+   * {@code ecore::EClass}) the elements of the registered metamodels (#34). Also the instances a
+   * context of such a class ranges over.
+   *
+   * @param eClass the class
+   * @return its instances, cached for this evaluation run
+   */
+  List<EObject> extension(EClass eClass) {
+    return extensionCache.computeIfAbsent(
+        eClass,
+        c -> {
+          if (UnionClasses.isUnion(c) || !RegisteredMetamodels.isEcoreClass(c)) {
+            return instancesOf.apply(c);
+          }
+          if (metamodelElements == null) {
+            metamodelElements = RegisteredMetamodels.elements(access);
+          }
+          return metamodelElements.stream().filter(c::isInstance).toList();
+        });
+  }
+
+  /** The direct subclasses of {@code eClass} in the registered metamodels. */
+  private List<EClass> directSubclasses(EClass eClass) {
+    if (directSubclasses == null) {
+      directSubclasses = new HashMap<>();
+      for (EClass candidate : RegisteredMetamodels.classes(access)) {
+        for (EClass supertype : candidate.getESuperTypes()) {
+          directSubclasses.computeIfAbsent(supertype, k -> new ArrayList<>()).add(candidate);
+        }
+      }
+    }
+    return directSubclasses.getOrDefault(eClass, List.of());
+  }
+
+  /** The direct and indirect subclasses of {@code eClass}, breadth first, each once. */
+  private Set<EClass> allSubclasses(EClass eClass) {
+    Set<EClass> result = new LinkedHashSet<>();
+    java.util.ArrayDeque<EClass> pending = new java.util.ArrayDeque<>(directSubclasses(eClass));
+    while (!pending.isEmpty()) {
+      EClass next = pending.poll();
+      if (next != eClass && result.add(next)) {
+        pending.addAll(directSubclasses(next));
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Evaluates {@code allDirectInstances()} or {@code allIndirectInstances()} (#34).
+   *
+   * @param ctx the operation node
+   * @param extent which instances to select
+   * @return the selected instances, typed like {@code allInstances()}
+   */
+  Value classifierInstances(ParserRuleContext ctx, Extent extent) {
+    EClass eClass = AllInstancesTypeScanner.receiverEClass(ctx, nodeTypes);
+    if (eClass == null) {
+      return Value.empty(Type.set(Type.ANY));
+    }
+    Type staticType = context.nodeType(ctx);
+    return classifierCache.computeIfAbsent(
+        List.of(eClass, extent, staticType == null ? Type.ANY : staticType),
+        key -> selectInstances(eClass, extent, staticType));
+  }
+
+  private Value selectInstances(EClass eClass, Extent extent, Type resultType) {
+    List<OCLElement> elements = new ArrayList<>();
+    for (EObject instance : extension(eClass)) {
+      boolean direct = instance.eClass() == eClass;
+      if (extent == Extent.ALL || direct == (extent == Extent.DIRECT)) {
+        elements.add(new OCLElement.MetaclassValue(instance));
+      }
+    }
+    return Value.of(
+        elements,
+        resultType != null ? resultType : Type.orderedSet(Type.metaclassType(eClass)));
+  }
+
+  /**
+   * Evaluates a class operation (#34) on the classes of the receiver: {@code oclInstances()} —
+   * their instances, {@code oclSubtypes()} — their direct subclasses, {@code oclAllSubtypes()} —
+   * their direct and indirect subclasses, in the registered metamodels. Each result element once.
+   *
+   * @param ctx the operation call
+   * @param receiver the receiver value, holding {@code EClass}es
+   * @return the result, typed with the type checker's type
+   */
+  Value classOperation(VitruvOCLParser.UnknownOpCSContext ctx, Value receiver) {
+    Type resultType = context.nodeType(ctx);
+    if (resultType == null || resultType == Type.ERROR || receiver == null) {
+      return Value.empty(Type.ERROR);
+    }
+    String name = ctx.opName.getText();
+    Set<EObject> results = new LinkedHashSet<>();
+    for (OCLElement element : receiver.getElements()) {
+      if (!(element.tryGetInstance() instanceof EClass eClass)) {
+        continue;
+      }
+      if (ClassOperations.INSTANCES.equals(name)) {
+        results.addAll(extension(eClass));
+      } else if (ClassOperations.ALL_SUBTYPES.equals(name)) {
+        results.addAll(allSubclasses(eClass));
+      } else {
+        results.addAll(directSubclasses(eClass));
+      }
+    }
+    List<OCLElement> elements = new ArrayList<>();
+    for (EObject result : results) {
+      elements.add(new OCLElement.MetaclassValue(result));
+    }
+    return Value.of(elements, resultType);
   }
 
   /**
@@ -69,6 +221,9 @@ final class MetamodelOperationEvaluation {
     EClass eClass = AllInstancesTypeScanner.receiverEClass(ctx, nodeTypes);
     if (eClass == null) {
       return Value.empty(Type.set(Type.ANY));
+    }
+    if (RegisteredMetamodels.isEcoreClass(eClass)) {
+      return classifierInstances(ctx, Extent.ALL); // the registered metamodels (#34)
     }
 
     if (allInstancesCache.containsKey(eClass)) {
@@ -186,6 +341,28 @@ final class MetamodelOperationEvaluation {
     return target == EcorePackage.Literals.EOBJECT
         || target.isSuperTypeOf(actual)
         || actual.equals(target);
+  }
+
+  /**
+   * Evaluates {@code oclIsIndirectKindOf(T)} (#34): whether each receiver element is an instance of
+   * a proper subtype of T, i.e. a kind of T but not exactly of type T.
+   *
+   * @param ctx The oclIsIndirectKindOf operation node
+   * @return one Boolean per receiver element
+   */
+  Value isIndirectKindOf(VitruvOCLParser.OclIsIndirectKindOfOpContext ctx) {
+    Value receiver = context.receiver();
+    Type targetType = context.nodeType(ctx.type);
+    if (targetType == null) {
+      return Value.of(List.of(), Type.set(Type.BOOLEAN));
+    }
+    List<OCLElement> results = new ArrayList<>();
+    for (OCLElement elem : receiver.getElements()) {
+      results.add(
+          new OCLElement.BoolValue(isKindOf(elem, targetType) && !isTypeOf(elem, targetType)));
+    }
+    Type resultType = context.nodeType(ctx);
+    return Value.of(results, resultType != null ? resultType : Type.set(Type.BOOLEAN));
   }
 
   /**

@@ -19,6 +19,7 @@ import tools.vitruv.dsls.vitruvocl.model.ModelAccess;
 import tools.vitruv.dsls.vitruvocl.operations.OclOperation;
 import tools.vitruv.dsls.vitruvocl.operations.OclOperations;
 import tools.vitruv.dsls.vitruvocl.symboltable.AbstractPhaseVisitor;
+import tools.vitruv.dsls.vitruvocl.symboltable.ContextTypes;
 import tools.vitruv.dsls.vitruvocl.symboltable.Scope;
 import tools.vitruv.dsls.vitruvocl.symboltable.ScopeAnnotator;
 import tools.vitruv.dsls.vitruvocl.symboltable.Symbol;
@@ -174,6 +175,10 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
   /** Type rules of linguistic navigation (mirrors), see {@link MirrorOperationTyping}. */
   private final MirrorOperationTyping mirrors = new MirrorOperationTyping(new TypingContext());
 
+  /** Type rules of the class operations (#34), see {@link ClassOperationTyping}. */
+  private final ClassOperationTyping classOperations =
+      new ClassOperationTyping(new TypingContext());
+
   /** Type rules of the String operations, see {@link StringOperationTyping}. */
   private final StringOperationTyping strings =
       new StringOperationTyping(new TypingContext());
@@ -305,7 +310,10 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
   public Type visitClassifierContextCS(VitruvOCLParser.ClassifierContextCSContext ctx) {
     // Resolve context type (qualified or unqualified)
     Type contextType;
-    if (ctx.metamodel != null && ctx.className != null) {
+    if (ctx.contextTypeListCS() != null) {
+      // Context list {A, B} (#34); Pass 1 reported its problems
+      contextType = ContextTypes.resolve(ctx, symbolTable).type();
+    } else if (ctx.metamodel != null && ctx.className != null) {
       // Qualified: metamodel::ClassName
       String qualifiedName = ctx.metamodel.getText() + "::" + ctx.className.getText();
       contextType = symbolTable.lookupType(qualifiedName);
@@ -1219,9 +1227,13 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
     // First try: EClass (metamodel::ClassName)
     EClass eClass = specification.resolveEClass(metamodel, className);
     if (eClass != null) {
-      Type metaclassType = Type.metaclassType(eClass);
-      nodeTypes.put(ctx, metaclassType);
-      return typeNavigationChain(ctx, metaclassType);
+      // In value position a type name is its EClass (#34): pkg::C.name, x.eClass() == pkg::C
+      Type baseType =
+          TypeNames.isClassValue(ctx)
+              ? Type.metaclassType(org.eclipse.emf.ecore.EcorePackage.Literals.ECLASS)
+              : Type.metaclassType(eClass);
+      nodeTypes.put(ctx, baseType);
+      return typeNavigationChain(ctx, baseType);
     }
 
     // Second try: Enum literal (EnumName::LiteralName), possibly navigated (Color::RED.op())
@@ -1444,6 +1456,13 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
    */
   private Type typeCheckPropertyAccess(
       Type receiverType, String propName, Token propertyNameToken) {
+    Type receiverMember =
+        receiverType.isCollection() ? receiverType.getElementType() : receiverType;
+    String unionError = ClassOperationTyping.unionFeatureError(receiverMember, propName);
+    if (unionError != null) {
+      reportError(propertyNameToken, unionError);
+      return Type.ERROR;
+    }
     if (MirrorOperationTyping.isMirrorValued(receiverType)) {
       reportError(
           propertyNameToken,
@@ -2287,6 +2306,26 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
   }
 
   // ==================== Metamodel Operations ====================
+  /** Type checks {@code allDirectInstances()}, see {@link MetamodelOperationTyping}. */
+  @Override
+  public Type visitAllDirectInstancesOp(VitruvOCLParser.AllDirectInstancesOpContext ctx) {
+    return metamodelOperations.allInstances(ctx, "allDirectInstances");
+  }
+
+  /**
+   * Type checks {@code allIndirectInstances()}, see {@link MetamodelOperationTyping#allInstances}.
+   */
+  @Override
+  public Type visitAllIndirectInstancesOp(VitruvOCLParser.AllIndirectInstancesOpContext ctx) {
+    return metamodelOperations.allInstances(ctx, "allIndirectInstances");
+  }
+
+  /** Type checks {@code oclIsIndirectKindOf(T)}, see {@link MetamodelOperationTyping}. */
+  @Override
+  public Type visitOclIsIndirectKindOfOp(VitruvOCLParser.OclIsIndirectKindOfOpContext ctx) {
+    return metamodelOperations.isIndirectKindOf(ctx);
+  }
+
   /** Type checks {@code allInstances()}. See {@link MetamodelOperationTyping#allInstances}. */
   @Override
   public Type visitAllInstancesOp(VitruvOCLParser.AllInstancesOpContext ctx) {
@@ -2907,6 +2946,11 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
     java.util.Optional<Type> mirrorResult = mirrors.check(ctx);
     if (mirrorResult.isPresent()) {
       return mirrorResult.get();
+    }
+    // oclInstances(), oclSubtypes(), oclAllSubtypes() are no grammar keywords either (#34)
+    java.util.Optional<Type> classResult = classOperations.check(ctx);
+    if (classResult.isPresent()) {
+      return classResult.get();
     }
     for (VitruvOCLParser.ExpCSContext arg : ctx.args) {
       visit(arg);

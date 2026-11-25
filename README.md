@@ -143,7 +143,9 @@ context spaceMission::Spacecraft inv massCheck:
 `any(x | cond)`, `isUnique(x | expr)`, `sortedBy(x | expr)`,
 `iterate(x; acc : Type = init | expr)`
 
-**Classifier:** `allInstances()` — all EMF instances of a type
+**Classifier:** `allInstances()` — all EMF instances of a type (and its subtypes);
+`allDirectInstances()` — instances whose class is exactly the type; `allIndirectInstances()` —
+instances of proper subtypes
 
 **Arithmetic:** `+`, `-`, `*`, `/`, unary `-` (integer division and remainder: `div(n)`, `mod(n)`)
 
@@ -173,6 +175,7 @@ let x = 1, y = 2 in x + y    -- multiple bindings
 ```ocl
 oclIsKindOf(pkg::Type)   -- isinstance check
 oclIsTypeOf(pkg::Type)   -- exact type check
+oclIsIndirectKindOf(pkg::Type)   -- instance of a proper subtype
 oclAsType(pkg::Type)     -- cast
 ```
 
@@ -183,6 +186,45 @@ two enumerations, is an error — qualify it. Every model element is an `ecore::
 **EMF data types:** `EInt`, `ELong`, `EShort`, `EByte` and `EBigInteger` are `Integer` (64 bits),
 `EFloat` is `Float`, `EDouble` and `EBigDecimal` are `Real`, `EBoolean` is `Boolean`, `EString`
 and `EChar` are `String`, an `EEnum` is its enumeration type.
+
+### Classes as Values
+
+A qualified class name in value position is its `ecore::EClass`: `pkg::C.name`,
+`self.introspect().eClass() == pkg::C`. Only as the receiver of `allInstances()`,
+`allDirectInstances()` or `allIndirectInstances()` (and in a correspondence filter `Type = pkg::C`)
+it stands for the type.
+
+| Operation | Result | |
+|---|---|---|
+| `c.oclInstances()` | `{ecore::EObject}` | all instances of a (computed) class `c : ecore::EClass` |
+| `c.oclSubtypes()` | `{ecore::EClass}` | direct subclasses in all registered metamodels |
+| `c.oclAllSubtypes()` | `{ecore::EClass}` | direct and indirect subclasses (not `c` itself) |
+| `ecore::EClass.allInstances()` | `⟨ecore::EClass⟩` | all classes of all registered metamodels |
+
+`allInstances()` of an Ecore class (`ecore::EClass`, `ecore::EPackage`, `ecore::EReference`, …)
+ranges over the elements of all registered metamodels — for a V-SUM every package of the EMF
+package registry, including Ecore itself; for files the loaded metamodels — and so does a
+`context ecore::EClass`. Ecore objects inside models are not reached this way. The metamodel
+elements are collected once per evaluation run; incrementally, constraints that use them are
+re-evaluated after every transaction, as metamodels change without model events.
+
+`allInstances()` needs a type name as receiver; for a class computed as a value
+(`self.introspect().eClass()`, an iterator over `ecore::EClass.allInstances()`) use
+`c.oclInstances()`.
+
+```ocl
+context spaceMission::Spacecraft inv:
+  spaceMission::Spacecraft.oclSubtypes().isEmpty()     -- no specialized spacecraft classes
+```
+
+**Context lists:** `context {A, B} inv: …` checks one invariant for the instances of unrelated
+classes. `self` offers the features that every listed class has with the same type (and
+multiplicity); any other feature access is rejected with the differing types.
+
+```ocl
+context {spaceMission::Payload, spaceMission::Astronaut} inv namedThing:
+  self.name.size() > 0
+```
 
 ### Linguistic Navigation (Ecore Meta-Level)
 

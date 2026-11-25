@@ -107,8 +107,8 @@ class AmbiguousTypeNameTest {
         "context clashA::ClashThing inv: self.oclIsKindOf(ClashThing) => 0",
         "context ClashThing inv: true => 0",
         // Mode::ON is both the class ON of metamodel Mode and the literal ON of enum Mode; the
-        // evaluator takes the class like the type checker (the enum literal would have size 1)
-        "context clashA::ClashThing inv: Mode::ON.size() == 0 => 0"
+        // evaluator takes the class like the type checker; as a value it is its EClass (#34)
+        "context clashA::ClashThing inv: Mode::ON.oclIsKindOf(ecore::EClass) => 0"
       })
   void qualifiedAndUniqueNamesResolve(String constraint, int expectedViolations) {
     VitruvOCLCompiler compiler = new VitruvOCLCompiler(model.wrapper(), null);

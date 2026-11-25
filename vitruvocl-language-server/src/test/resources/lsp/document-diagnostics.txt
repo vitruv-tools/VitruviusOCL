@@ -100,8 +100,8 @@ context spaceMission::Spacecraft inv a: (self.mass > 0
 ### missingContextType
 context inv a: true
 => tree=true nodeTypes=true
-=> 0:8-0:11 Error vitruvOCL data=null | extraneous input 'inv' expecting ID
-=> 0:15-0:19 Error vitruvOCL data=null | mismatched input 'true' expecting ID
+=> 0:8-0:11 Error vitruvOCL data=null | extraneous input 'inv' expecting {'{', ID}
+=> 0:15-0:19 Error vitruvOCL data=null | mismatched input 'true' expecting {'{', ID}
 => 0:0-0:1 Error vitruvOCL data=null | Invalid context declaration
 => 0:0-0:1 Error vitruvOCL data=null | Invalid context declaration
 

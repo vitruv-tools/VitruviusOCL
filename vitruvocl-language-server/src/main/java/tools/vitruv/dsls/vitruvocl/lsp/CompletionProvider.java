@@ -32,6 +32,7 @@ import tools.vitruv.dsls.vitruvocl.adapter.emf.MetamodelWrapper;
 import tools.vitruv.dsls.vitruvocl.operations.OclOperation;
 import tools.vitruv.dsls.vitruvocl.operations.OclOperation.Family;
 import tools.vitruv.dsls.vitruvocl.operations.OclOperations;
+import tools.vitruv.dsls.vitruvocl.typechecker.ClassOperationTyping;
 import tools.vitruv.dsls.vitruvocl.types.Type;
 
 /**
@@ -451,6 +452,10 @@ public class CompletionProvider {
 
     // eClass.getEAllStructuralFeatures() includes inherited features.
     for (EStructuralFeature feature : eClass.getEAllStructuralFeatures()) {
+      if (ClassOperationTyping.unionFeatureError(Type.metaclassType(eClass), feature.getName())
+          != null) {
+        continue; // a feature of a context list {A, B} with different types (#34)
+      }
       CompletionItem item = new CompletionItem(feature.getName());
       item.setKind(CompletionItemKind.Field);
 

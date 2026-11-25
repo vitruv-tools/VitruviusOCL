@@ -56,7 +56,9 @@ public class SymbolProvider {
 
   private static DocumentSymbol buildContextSymbol(VitruvOCLParser.ClassifierContextCSContext ctx) {
     String name;
-    if (ctx.metamodel != null && ctx.className != null) {
+    if (ctx.contextTypeListCS() != null) {
+      name = contextListName(ctx.contextTypeListCS()); // context {A, B} (#34)
+    } else if (ctx.metamodel != null && ctx.className != null) {
       name = ctx.metamodel.getText() + "::" + ctx.className.getText();
     } else if (ctx.contextName != null) {
       name = ctx.contextName.getText();
@@ -120,6 +122,9 @@ public class SymbolProvider {
 
   /** Selection range highlights just the class/context name token(s). */
   private static Range nameSelectionRange(VitruvOCLParser.ClassifierContextCSContext ctx) {
+    if (ctx.contextTypeListCS() != null) {
+      return ruleRange(ctx.contextTypeListCS());
+    }
     if (ctx.metamodel != null && ctx.className != null) {
       int startLine = Math.max(0, ctx.metamodel.getLine() - 1);
       int startChar = Math.max(0, ctx.metamodel.getCharPositionInLine());
@@ -135,6 +140,15 @@ public class SymbolProvider {
       return new Range(new Position(line, col), new Position(line, col + t.getText().length()));
     }
     return ruleRange(ctx);
+  }
+
+  /** A context list as written, normalized: {@code {mm::A, mm::B}}. */
+  private static String contextListName(VitruvOCLParser.ContextTypeListCSContext list) {
+    StringBuilder name = new StringBuilder("{");
+    for (VitruvOCLParser.ContextTypeCSContext type : list.types) {
+      name.append(name.length() > 1 ? ", " : "").append(type.getText());
+    }
+    return name.append('}').toString();
   }
 
   private static Range zero() {

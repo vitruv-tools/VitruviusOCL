@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import tools.vitruv.dsls.vitruvocl.introspection.ClassOperations;
 import tools.vitruv.dsls.vitruvocl.introspection.MirrorOperation;
 import tools.vitruv.dsls.vitruvocl.introspection.MirrorOperations;
 import tools.vitruv.dsls.vitruvocl.lsp.OclOperationDocs.OperationDoc;
@@ -55,6 +56,31 @@ final class MirrorDocs {
   static final String SHORTHAND = "#";
 
   private MirrorDocs() {}
+
+  /**
+   * Hover documentation for the class operations {@code oclInstances()}, {@code oclSubtypes()} and
+   * {@code oclAllSubtypes()} (#34), keyed by operation name.
+   *
+   * @return the documentation entries in declaration order
+   */
+  static Map<String, OperationDoc> classOperationDocs() {
+    Map<String, OperationDoc> docs = new LinkedHashMap<>();
+    for (ClassOperations.ClassOperation op : ClassOperations.all()) {
+      docs.put(
+          op.name(),
+          new OperationDoc(
+              op.signature(),
+              Character.toUpperCase(op.description().charAt(0))
+                  + op.description().substring(1)
+                  + ". The receiver is a class as a value: a type name (`pkg::C`), the result of"
+                  + " `x.introspect().eClass()`, or of `ecore::EClass.allInstances()`.",
+              op.name().equals(ClassOperations.INSTANCES)
+                  ? "`Set(ecore::EObject)`, the union for a collection of classes"
+                  : "`Set(ecore::EClass)`, the union for a collection of classes",
+              List.of()));
+    }
+    return docs;
+  }
 
   /**
    * Hover documentation for {@code introspect()}, {@code element()} and every whitelisted mirror

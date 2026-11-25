@@ -46,6 +46,7 @@ import tools.vitruv.dsls.vitruvocl.model.ModelAccess;
 import tools.vitruv.dsls.vitruvocl.model.TransactionSource;
 import tools.vitruv.dsls.vitruvocl.result.BatchValidationResult;
 import tools.vitruv.dsls.vitruvocl.result.ConstraintResult;
+import tools.vitruv.dsls.vitruvocl.types.UnionClasses;
 
 /**
  * Stateful incremental evaluation of a fixed list of constraints against one model (VSUM or
@@ -514,7 +515,11 @@ public final class IncrementalSession implements AutoCloseable {
               return type == null
                   ? List.of()
                   : instances.stream()
-                      .filter(o -> TransactionDelta.conforms(o.eClass(), type))
+                      // a context list {A, B} (#34) covers the instances of every member
+                      .filter(
+                          o ->
+                              UnionClasses.members(type).stream()
+                                  .anyMatch(m -> TransactionDelta.conforms(o.eClass(), m)))
                       .toList();
             });
   }
