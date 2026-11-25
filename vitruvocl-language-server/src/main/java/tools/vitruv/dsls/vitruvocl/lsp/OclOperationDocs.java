@@ -251,6 +251,23 @@ public final class OclOperationDocs {
             param("key", "Comparable", "Expression whose value determines the sort order")));
 
     m.put(
+        "closure",
+        op(
+            T_COLLECTION
+                + ".closure("
+                + PARAM_ITERATOR
+                + ": T | body: T | Collection<T>) → OrderedSet<T> | Set<T>",
+            "Returns every element reachable from the source by applying `body` transitively —"
+                + " e.g. `self.closure(c | c.eSuperTypes)` or `self.closure(i | i.next)`. Each"
+                + " element is reached once (cycles are safe); a source element belongs to the"
+                + " result only if `body` reaches it again. The body must yield elements of the"
+                + " source's element type.",
+            "An `OrderedSet<T>` in depth-first pre-order for ordered, singleton and optional"
+                + " receivers, a `Set<T>` otherwise",
+            param(PARAM_ITERATOR, "T", "The loop variable"),
+            param("body", "T | Collection<T>", "The next elements to follow from the variable")));
+
+    m.put(
         "collectNested",
         op(
             T_COLLECTION

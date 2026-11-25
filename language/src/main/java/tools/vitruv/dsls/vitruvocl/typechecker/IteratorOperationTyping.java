@@ -216,6 +216,65 @@ final class IteratorOperationTyping {
   }
 
   /**
+   * Type checks {@code src.closure(x | body)} (OCL 2.4): the body must yield elements of the
+   * source's element type {@code T} — a {@code T}, a {@code ¿T?} or a collection of {@code T}, one
+   * level only — as it is applied again to everything it yields. The result is {@code
+   * OrderedSet(T)} for an ordered, singleton or optional source (depth-first pre-order) and {@code
+   * Set(T)} otherwise.
+   *
+   * @param ctx the closure operation node
+   * @return the result type, or {@link Type#ERROR}
+   */
+  Type closure(VitruvOCLParser.ClosureOpContext ctx) {
+    Type receiverType = context.receiver();
+    if (receiverType == Type.ERROR) {
+      return Type.ERROR; // already reported upstream
+    }
+    if (!receiverType.isExplicitCollectionType()) {
+      context.error(ctx, "'closure' requires a collection, ¡T!, or ¿T? receiver");
+      return Type.ERROR;
+    }
+    List<String> iterVars = new ArrayList<>();
+    if (ctx.iteratorVars != null) {
+      for (TerminalNode id : ctx.iteratorVarList().ID()) {
+        iterVars.add(id.getText());
+      }
+    }
+    if (iterVars.size() != 1) {
+      context.error(
+          ctx, "closure requires exactly one iterator variable, e.g. 'closure(x | x.next)'");
+      return Type.ERROR;
+    }
+    Type elemType = receiverType.getElementType();
+    Type iterVarType = normalizeToSingleton(elemType);
+    return checkInIteratorScope(
+        ctx,
+        iterVars,
+        iterVarType,
+        ctx.body,
+        "closure",
+        bodyType -> {
+          // one level: T, ¡T!, ¿T? or Collection(T); a nested collection is no element of T
+          Type bodyElement =
+              bodyType.getElementType() != null ? bodyType.getElementType() : bodyType;
+          if (!bodyElement.isConformantTo(elemType)) {
+            context.error(
+                ctx.body,
+                "closure body must yield elements of the source's element type "
+                    + elemType
+                    + " (it is applied again to what it yields), got "
+                    + bodyType);
+            return Type.ERROR;
+          }
+          boolean ordered =
+              receiverType.isOrdered() || receiverType.isSingleton() || receiverType.isOptional();
+          Type resultType = ordered ? Type.orderedSet(elemType) : Type.set(elemType);
+          context.recordType(ctx, resultType);
+          return resultType;
+        });
+  }
+
+  /**
    * Type checks the {@code collectNested()} iterator.
    *
    * <p>Like collect() but does NOT flatten — returns a collection of collections.

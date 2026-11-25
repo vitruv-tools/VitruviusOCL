@@ -341,7 +341,7 @@ operationCall
          |'asSet'|'asBag'|'asSequence'|'asOrderedSet'|'lift'
          |'abs'|'floor'|'ceiling'|'round'|'allInstances'|'allDirectInstances'|'allIndirectInstances'
          |'select'|'reject'|'exists'|'forAll'|'collect'|'collectNested'
-         |'one'|'any'|'isUnique'|'sortedBy'|'iterate'
+         |'one'|'any'|'isUnique'|'sortedBy'|'iterate'|'closure'
          |'oclIsKindOf'|'oclIsTypeOf'|'oclAsType'|'oclIsIndirectKindOf'
          |'includes'|'excludes'|'includesAll'|'excludesAll'
          |'including'|'excluding'|'union'|'intersection'|'symmetricDifference'
@@ -428,9 +428,10 @@ iteratorOpCS
     | 'isUnique' '(' iteratorVars=iteratorVarList '|' body=expCS ')'                # isUniqueOp
     | 'sortedBy' '(' iteratorVars=iteratorVarList '|' body=expCS ')'                # sortedByOp
     | 'collectNested' '(' iteratorVars=iteratorVarList '|' body=expCS ')'           # collectNestedOp
+    | 'closure' '(' iteratorVars=iteratorVarList '|' body=expCS ')'                 # closureOp
     | 'iterate' '(' iterateVarSpec '|' body=expCS ')'                               # iterateOp
     // Fallback: iterator keyword used without '| body' — caught for better error reporting
-    | op=('select'|'reject'|'exists'|'forAll'|'collect'|'one'|'any'|'isUnique'|'sortedBy'|'collectNested') '(' iteratorVars=iteratorVarList ')'  # iteratorMissingBody
+    | op=('select'|'reject'|'exists'|'forAll'|'collect'|'one'|'any'|'isUnique'|'sortedBy'|'collectNested'|'closure') '(' iteratorVars=iteratorVarList ')'  # iteratorMissingBody
 ;
 
 // iterate(elem; acc : Type = initExpr | body)

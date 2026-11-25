@@ -2169,6 +2169,12 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
     return iterators.reject(ctx);
   }
 
+  /** Type checks {@code closure()}; see {@link IteratorOperationTyping#closure}. */
+  @Override
+  public Type visitClosureOp(VitruvOCLParser.ClosureOpContext ctx) {
+    return iterators.closure(ctx);
+  }
+
   /** Type checks {@code collect()}; see {@link IteratorOperationTyping}. */
   @Override
   public Type visitCollectOp(VitruvOCLParser.CollectOpContext ctx) {

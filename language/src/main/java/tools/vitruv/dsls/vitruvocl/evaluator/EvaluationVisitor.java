@@ -893,6 +893,12 @@ public class EvaluationVisitor extends AbstractPhaseVisitor<Value> {
     return iterators.reject(ctx);
   }
 
+  /** Evaluates {@code closure()}; see {@link IteratorOperationEvaluation#closure}. */
+  @Override
+  public Value visitClosureOp(VitruvOCLParser.ClosureOpContext ctx) {
+    return iterators.closure(ctx);
+  }
+
   /** Evaluates {@code collect()}; see {@link IteratorOperationEvaluation}. */
   @Override
   public Value visitCollectOp(VitruvOCLParser.CollectOpContext ctx) {

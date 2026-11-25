@@ -600,6 +600,17 @@ public class SymbolTableBuilder extends AbstractPhaseVisitor<Void> {
   }
 
   /**
+   * Opens the iterator scope of {@code closure()}, like the other iterators.
+   *
+   * @param ctx the closure operation node
+   * @return {@code null} (visitor return convention)
+   */
+  @Override
+  public Void visitClosureOp(VitruvOCLParser.ClosureOpContext ctx) {
+    return visitIteratorOp(ctx, ctx.iteratorVars, ctx.body);
+  }
+
+  /**
    * Type-checks the {@code collectNested()} iterator operation.
    *
    * <p>Delegates to {@link #visitIteratorOp} with the iterator variable list and body expression.

@@ -201,6 +201,10 @@ public final class ReadSetAnalyzer {
       recordMessageTemplateReads(ctx);
     } else if (isCorrespondenceNode(node)) {
       usesCorrespondence = true;
+    } else if (node instanceof VitruvOCLParser.ClosureOpContext) {
+      // closure() applies its body to what the body yields, to any depth: its reads are not
+      // bounded by the chain, so the constraint is evaluated fully
+      hasErrorNodes = true;
     } else if (node instanceof VitruvOCLParser.MetaNavigationCSContext) {
       // '#…#' (#33) reads the meta-level, whose reads are not tracked: evaluate fully, like the
       // operations of its long form (unknown operations to this analysis)

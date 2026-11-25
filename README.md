@@ -141,7 +141,13 @@ context spaceMission::Spacecraft inv massCheck:
 **Iterators:** `select(x | cond)`, `reject(x | cond)`, `collect(x | expr)`,
 `collectNested(x | expr)`, `forAll(x | cond)`, `exists(x | cond)`, `one(x | cond)`,
 `any(x | cond)`, `isUnique(x | expr)`, `sortedBy(x | expr)`,
-`iterate(x; acc : Type = init | expr)`
+`iterate(x; acc : Type = init | expr)`, `closure(x | expr)` — every element reachable by
+applying `expr` transitively, each once (e.g. `self.closure(i | i.next)`); a source element only
+if `expr` reaches it again; an ordered set in depth-first pre-order for ordered sources. `expr`
+must yield elements of the source's type — on mirrors start from `Mirror(ecore::EObject)`, e.g.
+`self.introspect().eContents().closure(m | m.eContents())`. A closure that reaches more than
+1 000 000 elements (system property `vitruvocl.closure.limit`) stops with an error. `closure` is
+a keyword, so a feature named `closure` can no longer be navigated directly
 
 **Classifier:** `allInstances()` — all EMF instances of a type (and its subtypes);
 `allDirectInstances()` — instances whose class is exactly the type; `allIndirectInstances()` —

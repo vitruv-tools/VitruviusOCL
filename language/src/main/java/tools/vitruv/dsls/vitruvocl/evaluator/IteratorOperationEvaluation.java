@@ -148,6 +148,85 @@ final class IteratorOperationEvaluation {
   }
 
   /**
+   * Evaluates {@code src.closure(x | body)} (OCL 2.4): every element reachable from the source
+   * elements by applying the body transitively, each once — cycle safe — in depth-first pre-order;
+   * a source element belongs to the result only if the body reaches it. Iterative, so long chains
+   * need no deep Java stack. Elements are the same by the language's equality (1 equals 1.0). A
+   * body that keeps producing new values (e.g. {@code x + 1}) would never stop: after {@link
+   * #closureLimit()} elements the evaluation stops with an error instead.
+   *
+   * @param ctx the closure operation node
+   * @return the reachable elements, typed with the type checker's result type
+   */
+  Value closure(VitruvOCLParser.ClosureOpContext ctx) {
+    Value receiver = context.receiver();
+    Type resultType = context.nodeType(ctx);
+    if (resultType == null || resultType == Type.ERROR || ctx.iteratorVarList().ID().size() != 1) {
+      return Value.empty(Type.ERROR);
+    }
+    Type elemType = receiver.getRuntimeType().getElementType();
+    Type iterVarType = Type.singleton(elemType);
+    // the scope before touching the receiver, see collectNested()
+    LocalScope iterScope = new LocalScope(context.symbolTable().getCurrentScope());
+    VariableSymbol iterSymbol =
+        defineIterVar(ctx.iteratorVarList().ID(0).getText(), iterVarType, iterScope);
+
+    LazyOperations.HashedBuffer reached = LazyOperations.newSemanticBuffer();
+    List<OCLElement> results = new ArrayList<>();
+    java.util.Deque<Iterator<OCLElement>> pending = new java.util.ArrayDeque<>();
+    int limit = closureLimit();
+    for (OCLElement source : receiver.getElements()) {
+      if (reached.contains(source)) {
+        continue; // already reached from an earlier source: its successors are already there
+      }
+      pending.push(
+          evalInScopeMaterialized(
+                  iterScope, iterSymbol, iterVarType, source, () -> context.evaluate(ctx.body))
+              .getElements()
+              .iterator());
+      while (!pending.isEmpty()) {
+        Iterator<OCLElement> next = pending.peek();
+        if (!next.hasNext()) {
+          pending.pop();
+          continue;
+        }
+        OCLElement element = next.next();
+        if (!reached.contains(element)) {
+          reached.add(element);
+          results.add(element);
+          if (results.size() > limit) {
+            context.error(
+                ctx,
+                "closure() reached more than "
+                    + limit
+                    + " elements — does its body keep producing new values (e.g. 'x + 1')?"
+                    + " The limit is the system property "
+                    + CLOSURE_LIMIT_PROPERTY);
+            return Value.empty(resultType);
+          }
+          pending.push(
+              evalInScopeMaterialized(
+                      iterScope, iterSymbol, iterVarType, element, () -> context.evaluate(ctx.body))
+                  .getElements()
+                  .iterator());
+        }
+      }
+    }
+    return Value.of(results, resultType);
+  }
+
+  /** System property: the most elements one {@code closure()} may reach (default 1000000). */
+  static final String CLOSURE_LIMIT_PROPERTY = "vitruvocl.closure.limit";
+
+  private static final int DEFAULT_CLOSURE_LIMIT = 1_000_000;
+
+  /** The most elements one {@code closure()} may reach, see {@link #CLOSURE_LIMIT_PROPERTY}. */
+  static int closureLimit() {
+    Integer limit = Integer.getInteger(CLOSURE_LIMIT_PROPERTY);
+    return limit != null && limit > 0 ? limit : DEFAULT_CLOSURE_LIMIT;
+  }
+
+  /**
    * Evaluates the {@code collectNested()} iterator operation on a collection receiver.
    *
    * <p>Projects each element of the receiver collection through the body expression and wraps each
@@ -769,12 +848,17 @@ final class IteratorOperationEvaluation {
       Type iterVarType,
       OCLElement elem,
       Supplier<T> body) {
+    // Restore the scope that was current before, not the scope's enclosing one: a lazy value
+    // created in an iterator body (e.g. a select() in a collect() body) is drained later, outside
+    // that body, where the current scope is another one — returning to its enclosing scope (the
+    // outer iterator's) would leave the outer iterator variable visible after the expression.
+    Scope previous = context.symbolTable().getCurrentScope();
     context.symbolTable().enterScope(scope);
     try {
       rebindIterVar(iterSymbol, iterVarType, elem);
       return body.get();
     } finally {
-      exitScope(scope);
+      context.symbolTable().enterScope(previous);
     }
   }
 

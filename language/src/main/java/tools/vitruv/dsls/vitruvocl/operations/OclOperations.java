@@ -103,6 +103,7 @@ public final class OclOperations {
     add(ITERATOR, "any");
     add(ITERATOR, "isUnique");
     add(ITERATOR, "sortedBy");
+    add(ITERATOR, "closure");
     add(ITERATOR, OclOperation.ITERATE);
     // String
     add(STRING, "concat", OTHER);

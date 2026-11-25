@@ -122,8 +122,10 @@ final class ErrorFreeAnalysis {
   private boolean computeErrorFree(ParseTree node) {
     if (node instanceof VitruvOCLParser.AppendOpContext
         || node instanceof VitruvOCLParser.IterateOpContext
-        || node instanceof VitruvOCLParser.MatchesOpContext) {
-      return false; // matches() reports an invalid regular expression at runtime
+        || node instanceof VitruvOCLParser.MatchesOpContext
+        || node instanceof VitruvOCLParser.ClosureOpContext) {
+      // matches() reports an invalid regular expression at runtime, closure() its element limit
+      return false;
     }
     if (isUntyped(nodeTypes.get(node))) {
       return false;

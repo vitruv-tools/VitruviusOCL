@@ -165,6 +165,14 @@ class ReadSetAnalyzerTest {
             .requiresFullEvaluation());
   }
 
+  /** closure() reads to any depth: the constraint is evaluated fully. */
+  @Test
+  void closureForcesFullEvaluation() {
+    assertTrue(
+        readSet("context edge::Item inv: self.closure(i | i.next).size() >= 0")
+            .requiresFullEvaluation());
+  }
+
   @Test
   void uncompilableConstraintHasNoReadSet() {
     CompiledConstraint compiled =
