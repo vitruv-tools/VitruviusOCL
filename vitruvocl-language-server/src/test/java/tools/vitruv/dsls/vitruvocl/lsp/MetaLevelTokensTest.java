@@ -52,6 +52,20 @@ class MetaLevelTokensTest {
     return decode(text, tokens.getData());
   }
 
+  /** The meta-level tokens of {@code body} that carry the {@code frame} modifier, in order. */
+  private List<String> frameTokens(String body) {
+    String text = HEADER + body;
+    List<Integer> data = MetaLevelTokens.of(analyzer.analyze(text)).getData();
+    List<String> all = decode(text, data);
+    List<String> frames = new ArrayList<>();
+    for (int i = 0; i < all.size(); i++) {
+      if ((data.get(i * 5 + 4) & MetaLevelTokens.FRAME_BIT) != 0) {
+        frames.add(all.get(i));
+      }
+    }
+    return frames;
+  }
+
   /** Decodes LSP semantic tokens (relative line, relative start, length, type, modifiers). */
   private static List<String> decode(String text, List<Integer> data) {
     String[] lines = text.split("\n", -1);
@@ -72,6 +86,13 @@ class MetaLevelTokensTest {
   void shorthandIsMarkedAsAWhole() {
     assertThat(metaTokens("self.#eContainer()#.isEmpty()"))
         .containsExactly(".", "#", "eContainer", "(", ")", "#");
+  }
+
+  /** The two '#' frame the shorthand: they carry the modifier, the steps inside do not. */
+  @Test
+  void hashesOfTheShorthandAreTheFrame() {
+    assertThat(frameTokens("self.#eContainer()#.isEmpty()")).containsExactly("#", "#");
+    assertThat(frameTokens("self.introspect().eContainer().element().isEmpty()")).isEmpty();
   }
 
   @Test
@@ -119,6 +140,11 @@ class MetaLevelTokensTest {
     String theme = Files.readString(EXTENSION.resolve("themes/vitruvocl-dark.json"));
 
     assertThat(MetaLevelTokens.LEGEND.getTokenTypes()).containsExactly(MetaLevelTokens.META_LEVEL);
+    assertThat(MetaLevelTokens.LEGEND.getTokenModifiers()).containsExactly(MetaLevelTokens.FRAME);
+    assertThat(manifest)
+        .contains("\"semanticTokenModifiers\"", "\"id\": \"" + MetaLevelTokens.FRAME + "\"")
+        .contains("\"" + MetaLevelTokens.META_LEVEL + "." + MetaLevelTokens.FRAME + "\"");
+    assertThat(theme).contains("\"" + MetaLevelTokens.META_LEVEL + "." + MetaLevelTokens.FRAME + "\"");
     assertThat(manifest)
         .contains("\"semanticTokenTypes\"", "\"id\": \"" + MetaLevelTokens.META_LEVEL + "\"");
     assertThat(manifest).contains("\"semanticTokenScopes\"");

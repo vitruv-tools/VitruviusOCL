@@ -25,6 +25,7 @@ import org.antlr.v4.runtime.tree.ParseTreeProperty;
 import org.antlr.v4.runtime.tree.TerminalNode;
 import org.eclipse.lsp4j.SemanticTokens;
 import org.eclipse.lsp4j.SemanticTokensLegend;
+import tools.vitruv.dsls.vitruvocl.VitruvOCLLexer;
 import tools.vitruv.dsls.vitruvocl.VitruvOCLParser;
 import tools.vitruv.dsls.vitruvocl.introspection.MirrorOperations;
 import tools.vitruv.dsls.vitruvocl.types.Type;
@@ -45,9 +46,18 @@ final class MetaLevelTokens {
   /** The semantic token type of everything on the meta-level. */
   static final String META_LEVEL = "metaLevel";
 
-  /** The legend announced to the client: a single token type, no modifiers. */
+  /**
+   * The modifier of the two {@code #} of a shorthand {@code x.#…#}: they frame the navigation on the
+   * meta-level and are colored apart from the steps inside.
+   */
+  static final String FRAME = "frame";
+
+  /** The bit of {@link #FRAME} in the encoded modifiers (its index in the legend). */
+  static final int FRAME_BIT = 1;
+
+  /** The legend announced to the client: a single token type and the frame modifier. */
   static final SemanticTokensLegend LEGEND =
-      new SemanticTokensLegend(List.of(META_LEVEL), List.of());
+      new SemanticTokensLegend(List.of(META_LEVEL), List.of(FRAME));
 
   /** How deep to look through single-rule wrapper nodes for a recorded type. */
   private static final int TYPE_LOOKUP_DEPTH = 6;
@@ -164,8 +174,8 @@ final class MetaLevelTokens {
 
   /**
    * Encodes tokens as LSP semantic tokens: per token the line and start delta to the previous
-   * token, its length, the token type (always 0) and no modifiers. Tokens spanning lines are left
-   * out (clients need not support multi-line tokens).
+   * token, its length, the token type (always 0) and the modifiers ({@link #FRAME} for a {@code #},
+   * else none). Tokens spanning lines are left out (clients need not support multi-line tokens).
    */
   private static List<Integer> encode(List<Token> found) {
     found.sort(
@@ -184,7 +194,7 @@ final class MetaLevelTokens {
       data.add(line == previousLine ? start - previousStart : start);
       data.add(text.length());
       data.add(0);
-      data.add(0);
+      data.add(token.getType() == VitruvOCLLexer.HASH ? FRAME_BIT : 0);
       previousLine = line;
       previousStart = start;
     }

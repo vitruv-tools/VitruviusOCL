@@ -86,6 +86,10 @@
         "metaLevel": {
             "foreground": "#fab387",
             "italic": true
+        },
+        "metaLevel.frame": {
+            "foreground": "#fdd0ad",
+            "italic": false
         }
     },
     "tokenColors": [
@@ -453,12 +457,19 @@
             "name": "Ecore meta-level (linguistic navigation): introspect() … element(), #…#",
             "scope": [
                 "meta.level.vitruvocl",
-                "keyword.operator.meta.vitruvocl",
                 "support.function.meta.vitruvocl"
             ],
             "settings": {
                 "foreground": "#fab387",
                 "fontStyle": "italic"
+            }
+        },
+        {
+            "name": "Frame '#' of the shorthand x.#…#: a lighter orange around the meta-level",
+            "scope": "keyword.operator.meta.vitruvocl",
+            "settings": {
+                "foreground": "#fdd0ad",
+                "fontStyle": ""
             }
         }
     ]
