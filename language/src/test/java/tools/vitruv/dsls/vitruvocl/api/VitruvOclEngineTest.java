@@ -92,6 +92,23 @@ class VitruvOclEngineTest {
         .noneMatch(SatisfiesSkip::isSkip);
   }
 
+  /**
+   * The Ecore metamodel is built in: a constraint referring to {@code ecore::} needs no {@code
+   * .ecore} file for it, and the other constraints of the file are not affected.
+   */
+  @Test
+  void ecoreNeedsNoMetamodelFile() {
+    ConstraintResult result =
+        files()
+            .evaluate(
+                "context spaceMission::Spacecraft inv: self.oclIsKindOf(ecore::EObject)"
+                    + " and ecore::EClass.allInstances().exists(c | c.name == \"Spacecraft\")");
+
+    assertThat(result.getFileErrors()).isEmpty();
+    assertThat(result.isSuccess()).as(result.toDetailedErrorString()).isTrue();
+    assertThat(result.isSatisfied()).isTrue();
+  }
+
   @Test
   void reportsLoadErrorsInTheResult() {
     ConstraintResult result = VitruvOclEngine.forFiles(ECORE, MISSING_XMI).evaluate(SATISFIED);

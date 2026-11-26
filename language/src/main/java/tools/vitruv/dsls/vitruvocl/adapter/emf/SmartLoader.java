@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import org.eclipse.emf.ecore.EcorePackage;
 import tools.vitruv.dsls.vitruvocl.compiler.DependencyAnalyzer;
 import tools.vitruv.dsls.vitruvocl.result.FileError;
 import tools.vitruv.dsls.vitruvocl.result.Warning;
@@ -41,6 +42,12 @@ import tools.vitruv.dsls.vitruvocl.result.Warning;
 public class SmartLoader {
 
   private static final String PKG_CORRESPONDENCE = "correspondence";
+
+  /**
+   * The Ecore metamodel ({@code ecore::EClass}, {@code Mirror(ecore::EObject)}, #31/#34): built
+   * into EMF, never given as a file and without instances in the models.
+   */
+  private static final String PKG_ECORE = EcorePackage.eNAME;
 
   /**
    * Packages EMF and Vitruvius have built in, whose generated implementation a copy of their {@code
@@ -300,8 +307,8 @@ public class SmartLoader {
       boolean foundInstance =
           loadInstancesForPackage(wrapper, pkg, xmiIndex, loaded, metamodels, fileErrors);
 
-      // Don't warn for correspondence package if it has no instances
-      if (!foundInstance && !pkg.equals(PKG_CORRESPONDENCE)) {
+      // Don't warn for the built-in packages if they have no instances
+      if (!foundInstance && !pkg.equals(PKG_CORRESPONDENCE) && !pkg.equals(PKG_ECORE)) {
         warnings.add(
             new Warning(Warning.WarningType.UNUSED_MODEL, "No instances for '" + pkg + "'"));
       }
@@ -325,8 +332,9 @@ public class SmartLoader {
     /** Loads the metamodel of a package the constraints need; a missing one is an error. */
     void loadRequired(String pkg) {
       if (!availableEcores.containsKey(pkg)) {
-        // PKG_CORRESPONDENCE ecore is embedded in the JAR and auto-registered — not an error.
-        if (!pkg.equals(PKG_CORRESPONDENCE)) {
+        // PKG_CORRESPONDENCE ecore is embedded in the JAR and auto-registered, Ecore is built
+        // into EMF — not an error.
+        if (!pkg.equals(PKG_CORRESPONDENCE) && !pkg.equals(PKG_ECORE)) {
           fileErrors.add(
               new FileError(
                   null,
