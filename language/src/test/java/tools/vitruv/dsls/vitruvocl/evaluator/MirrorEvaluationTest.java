@@ -78,6 +78,11 @@ class MirrorEvaluationTest {
         "context edge::Root inv: self.introspect().eAllContents().size()"
             + " == self.introspect().eContents().size() => 0",
         "context edge::Item inv: self.introspect().eAllContents().isEmpty() => 0",
+        // the same container's eAllContents() for every item (materialized once per evaluation)
+        "context edge::Item inv: self.introspect().eContainer().eAllContents().size()"
+            + " == self.introspect().eContainer().eContents().size() => 0",
+        "context edge::Item inv: self.introspect().eContainer().eAllContents()"
+            + ".includes(self.introspect()) => 0",
         // eAllContents() on a deeper tree (the edge metamodel itself): pre-order, so a feature's
         // contained generic type directly follows the feature
         "context edge::Root inv: self.introspect().eClass().ePackage.introspect().eAllContents()"

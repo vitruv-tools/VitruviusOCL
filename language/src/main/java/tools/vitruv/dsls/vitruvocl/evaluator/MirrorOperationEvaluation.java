@@ -18,6 +18,7 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -73,6 +74,15 @@ final class MirrorOperationEvaluation {
 
   /** The transaction whose pre-state {@code @pre} after a meta-level step reads. */
   private final TransactionModel transaction;
+
+  /**
+   * {@code eAllContents()} per element, current and pre-state: like {@code allInstances()} a
+   * finite source that is materialized once per evaluation (the model does not change during it)
+   * and then consumed by the lazy operations, see the package {@code evaluator.value}.
+   */
+  private final Map<EObject, List<OCLElement>> allContentsCache = new IdentityHashMap<>();
+
+  private final Map<EObject, List<OCLElement>> preStateAllContentsCache = new IdentityHashMap<>();
 
   MirrorOperationEvaluation(OperationEvaluationContext context, TransactionModel transaction) {
     this.context = context;
@@ -206,7 +216,7 @@ final class MirrorOperationEvaluation {
           containment(mirrored, preState)
               .ifPresent(c -> results.accept(new OCLElement.MetaclassValue(c.feature())));
       case "eContents" -> contents(mirrored, preState).forEach(o -> results.accept(mirror(o)));
-      case "eAllContents" -> allContents(mirrored, preState, results);
+      case "eAllContents" -> allContentsOf(mirrored, preState).forEach(results);
       case "eGet" -> {
         for (EStructuralFeature feature : features) {
           for (Object value : featureValues(mirrored, feature, preState)) {
@@ -267,6 +277,19 @@ final class MirrorOperationEvaluation {
   }
 
   /** All transitively contained elements of {@code obj} in pre-order, as mirrors. */
+  /** The mirrors of all contents of {@code obj}, materialized once per evaluation. */
+  private List<OCLElement> allContentsOf(EObject obj, boolean preState) {
+    Map<EObject, List<OCLElement>> cache = preState ? preStateAllContentsCache : allContentsCache;
+    List<OCLElement> cached = cache.get(obj);
+    if (cached == null) {
+      List<OCLElement> contents = new ArrayList<>();
+      allContents(obj, preState, contents::add);
+      cached = List.copyOf(contents);
+      cache.put(obj, cached); // only after success: a failing read caches nothing
+    }
+    return cached;
+  }
+
   private void allContents(EObject obj, boolean preState, Consumer<OCLElement> results) {
     if (!preState) {
       Iterator<EObject> all = obj.eAllContents();

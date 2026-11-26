@@ -235,8 +235,9 @@ it stands for the type.
 ranges over the elements of all registered metamodels — for a V-SUM every package of the EMF
 package registry, including Ecore itself; for files the loaded metamodels — and so does a
 `context ecore::EClass`. Ecore objects inside models are not reached this way. The metamodel
-elements are collected once per evaluation run; incrementally, constraints that use them are
-re-evaluated after every transaction, as metamodels change without model events.
+elements are collected once per evaluation run. The registered metamodels do not change while
+Reactions run, so incrementally they add no dependency: a model change never re-evaluates a
+constraint because of them.
 
 `allInstances()` needs a type name as receiver; for a class computed as a value
 (`self.introspect().eClass()`, an iterator over `ecore::EClass.allInstances()`) use
@@ -317,6 +318,21 @@ context spaceMission::Payload inv inSpacecraft:
 context spaceMission::Spacecraft inv:
   self.#eClass().name# == "Spacecraft"     -- self.introspect().eClass().name
 ```
+
+**Incremental evaluation:** a constraint with linguistic navigation is re-evaluated only after a
+change it can see, like any other constraint:
+
+| Operation | Re-evaluated after |
+|---|---|
+| `eContainer()`, `eContainingFeature()`, `eContents()` | a containment change whose parent or child is of the mirrored class |
+| `eAllContents()`, `eResource()` | any containment change (also adding or removing a root) |
+| `eGet(f)`, `eIsSet(f)` | a change of any feature of an element of the mirrored class (`f` is only known at runtime) |
+| `eClass()`, navigation on Ecore objects, `ecore::….allInstances()` | never: the metamodels are fixed while Reactions run |
+| `eIsProxy()` | every transaction: proxy resolution is not in the change stream |
+
+Such a change re-evaluates all context instances of the constraint, as the changed element cannot
+be traced back to them. `eAllContents()` and `ecore::….allInstances()` are collected once per
+evaluation, like `allInstances()`.
 
 ### Cross-Metamodel Constraints
 

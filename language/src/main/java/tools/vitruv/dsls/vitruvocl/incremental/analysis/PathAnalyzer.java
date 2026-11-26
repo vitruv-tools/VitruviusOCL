@@ -94,6 +94,7 @@ public final class PathAnalyzer {
         analyzer.correspondentTypes,
         analyzer.correspondenceOnlyInIdiom,
         analyzer.unknownExtension || readSet.unknownExtension(),
+        readSet,
         List.copyOf(analyzer.correspondenceReads));
   }
 

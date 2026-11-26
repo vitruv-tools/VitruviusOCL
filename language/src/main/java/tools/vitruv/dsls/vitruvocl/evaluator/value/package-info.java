@@ -27,6 +27,17 @@
  * question actually asked", not "support unbounded collections". Parallelism, concurrency, and
  * out-of-memory models are explicitly out of scope and are not prepared for here.
  *
+ * <h2>Sources</h2>
+ *
+ * <p>The base collections the lazy chains pull from are materialized eagerly, once per
+ * evaluation, and cached: {@code allInstances()} (also {@code allDirectInstances()}/{@code
+ * allIndirectInstances()}), {@code allInstances()} of an Ecore class such as {@code
+ * ecore::EClass.allInstances()} (the elements of the registered metamodels, #34), and {@code
+ * eAllContents()} of linguistic navigation (per element, current and pre-state). The model does
+ * not change during an evaluation, so the cached source is valid for all its context instances.
+ * Collection literals and the per-element results of navigation ({@code eContents()}, {@code
+ * e.p}) are materialized where they are produced.
+ *
  * <h2>Classification of collection operations</h2>
  *
  * <p>Every VitruvOCL collection operation falls into exactly one of four categories with respect

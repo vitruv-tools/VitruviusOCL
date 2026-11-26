@@ -35,6 +35,8 @@ import org.eclipse.emf.ecore.EObject;
  *     Y.allInstances()->select/exists(~ …)} (needed to apply rule 3c at all)
  * @param unknownExtension some context or {@code allInstances()} type is unknown: every
  *     structural event is a class event
+ * @param linguisticReads the read set, for its containment and reflective reads of linguistic
+ *     navigation (#35): a delta touching them re-evaluates the whole extension
  * @param correspondenceReads every use of {@code ~} with the origins of its two partners; a change
  *     of the correspondence between {@code a} and {@code b} affects the context instances that
  *     reach {@code a} or {@code b} through a traceable partner origin
@@ -46,6 +48,7 @@ public record RelevancePlan(
     Set<EClass> correspondentTypes,
     boolean correspondenceOnlyInIdiom,
     boolean unknownExtension,
+    ReadSet linguisticReads,
     List<CorrespondenceRead> correspondenceReads) {
 
   /**
