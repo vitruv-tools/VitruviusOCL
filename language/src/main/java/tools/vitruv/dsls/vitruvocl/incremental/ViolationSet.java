@@ -94,6 +94,11 @@ final class ViolationSet {
     }
   }
 
+  /** Forgets everything known about {@code constraint} (it was removed from the session). */
+  void remove(String constraint) {
+    states.remove(constraint);
+  }
+
   /** Whether {@code constraint} currently has violations, or its last full evaluation failed. */
   boolean hasViolationsOrFailure(String constraint) {
     ConstraintState state = requireState(constraint);

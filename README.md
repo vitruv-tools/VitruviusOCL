@@ -461,7 +461,10 @@ System.out.println("Violated:  " + result.getViolatedConstraints().size());
 See `tools.vitruv.dsls.vitruvocl.api.VitruvOclEngine` for the full API: engines for a
 `ModelAccess`, a Vitruvius virtual model (`forVsum`), files (`forFiles`) or a project
 (`forProject`), each evaluating single constraints, lists and `.ocl` files, with or without a
-transaction, and opening incremental sessions.
+transaction, and opening incremental sessions. A running incremental session takes changed
+constraints with `updateConstraints(list)`: only new or edited constraint texts are compiled and
+evaluated; unchanged ones keep their compiled form and current violations, removed ones are
+dropped.
 
 ### Constraints of a Vitruvius VSUM
 
