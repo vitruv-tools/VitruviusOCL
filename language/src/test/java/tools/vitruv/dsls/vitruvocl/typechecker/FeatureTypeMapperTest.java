@@ -115,6 +115,18 @@ class FeatureTypeMapperTest {
       attribute(holder, "dt" + dataType[0], type, 1, 1);
     }
 
+    // optional (0..1) attributes: a value that EMF may return as null is optional
+    attribute(holder, "optString", EcorePackage.Literals.ESTRING, 0, 1);
+    attribute(holder, "optStringWithDefault", EcorePackage.Literals.ESTRING, 0, 1)
+        .setDefaultValueLiteral("none");
+    attribute(holder, "optIntegerObject", EcorePackage.Literals.EINTEGER_OBJECT, 0, 1);
+    attribute(holder, "optBooleanObject", EcorePackage.Literals.EBOOLEAN_OBJECT, 0, 1);
+    attribute(holder, "optBigDecimal", EcorePackage.Literals.EBIG_DECIMAL, 0, 1);
+    attribute(holder, "optDate", EcorePackage.Literals.EDATE, 0, 1);
+    attribute(holder, "optEnum", color, 0, 1);
+    attribute(holder, "optPrimitiveInt", pkg.getEClassifier("PrimitiveInt"), 0, 1);
+    attribute(holder, "optJavaString", pkg.getEClassifier("JavaString"), 0, 1);
+
     attribute(holder, "orderedUnique", EcorePackage.Literals.EINT, 0, -1);
     attribute(holder, "orderedNonUnique", EcorePackage.Literals.EINT, 0, -1).setUnique(false);
     attribute(holder, "unorderedUnique", EcorePackage.Literals.EINT, 0, -1).setOrdered(false);
@@ -205,6 +217,30 @@ class FeatureTypeMapperTest {
           self.dtJavaDouble           => Invariant must be Boolean, got !Double!
           self.dtBigDecimal           => Invariant must be Boolean, got !Double!
           self.dtNoInstanceClass      => ok
+          self.optString              => Invariant must be Boolean, got ?String?
+          self.optStringWithDefault   => Invariant must be Boolean, got !String!
+          self.optIntegerObject       => Invariant must be Boolean, got ?Integer?
+          self.optBooleanObject       => ok
+          self.optBigDecimal          => Invariant must be Boolean, got ?Double?
+          self.optDate                => Invariant must be Boolean, got ?String?
+          self.optEnum                => Invariant must be Boolean, got !Color!
+          self.optPrimitiveInt        => Invariant must be Boolean, got !Integer!
+          self.optJavaString          => Invariant must be Boolean, got ?String?
+          self.optString.toUpper()    => Invariant must be Boolean, got ?String?
+          self.optString.length()     => Invariant must be Boolean, got ?Integer?
+          self.aString.length()       => Invariant must be Boolean, got Integer
+          self.optString.matches("a") => ok
+          self.optString.characters() => Invariant must be Boolean, got [String]
+          "a".concat(self.optString)  => Invariant must be Boolean, got ?String?
+          self.optString.substring(1, self.optIntegerObject) => Invariant must be Boolean, got ?String?
+          -self.optIntegerObject      => Invariant must be Boolean, got ?Integer?
+          self.optIntegerObject.abs() => Invariant must be Boolean, got ?Integer?
+          not self.optBooleanObject   => ok
+          self.optBooleanObject implies self.optBooleanObject => ok
+          if self.optBooleanObject then true else false endif => ok
+          self.bases.select(b | self.optBooleanObject).size() >= 0 => ok
+          self.optionalRef.oclAsType(ftm::Holder) => Invariant must be Boolean, got ?ftm::Holder?
+          self.optionalRef.oclIsKindOf(ftm::Holder) => ok
           self.orderedUnique          => Invariant must be Boolean, got <Integer>
           self.orderedNonUnique       => Invariant must be Boolean, got [Integer]
           self.unorderedUnique        => Invariant must be Boolean, got {Integer}

@@ -204,8 +204,10 @@ class MirrorTypingTest {
 
     @Test
     void eClassResultIsOrdinaryEcoreObjectWithNormalNavigation() {
-      Type name = member("self.introspect().eClass().name").assertNoErrors().bodyType();
-      assertTrue(name.isConformantTo(Type.STRING), "name should be a String: " + name);
+      // ENamedElement.name is an EString with lower bound 0: EMF may return null
+      assertEquals(
+          Type.optional(Type.STRING),
+          member("self.introspect().eClass().name").assertNoErrors().bodyType());
       Type supers = member("self.introspect().eClass().eAllSuperTypes").assertNoErrors().bodyType();
       assertTrue(supers.isCollection(), "eAllSuperTypes should be a collection: " + supers);
       assertEquals(eClass, supers.getElementType());

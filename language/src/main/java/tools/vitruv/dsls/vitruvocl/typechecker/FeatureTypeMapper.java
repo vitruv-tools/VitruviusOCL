@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import org.eclipse.emf.ecore.EAttribute;
 import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EClassifier;
 import org.eclipse.emf.ecore.EDataType;
@@ -46,6 +47,8 @@ final class FeatureTypeMapper {
    *   <li>!ordered + unique → Set {@code {T}}
    *   <li>!ordered + !unique → Bag {@code {{T}}}
    *   <li>single-valued reference with lower bound 0 → Optional {@code ?T?}
+   *   <li>single-valued attribute with lower bound 0 whose unset value is {@code null} → Optional
+   *       {@code ?T?}, see {@link #mayBeNull}
    *   <li>other single-valued → Singleton {@code !T!}
    * </ul>
    *
@@ -75,15 +78,38 @@ final class FeatureTypeMapper {
         return Type.bag(baseType, lowerBound, upperBound); // {{T}}
       }
     } else {
-      // EAttribute with lowerBound=0: primitive always has a default value → ¡T!
-      // EReference with lowerBound=0: reference may be absent → ¿T?
-      // Any single-valued with lowerBound>=1: always present → ¡T!
-      if (feature instanceof EReference && feature.getLowerBound() == 0) {
-        return Type.optional(baseType);
-      } else {
-        return Type.singleton(baseType);
-      }
+      // lowerBound=0: a reference may be absent, an attribute may be null (e.g. an unset EString)
+      // → ¿T?; an attribute that always has a value (EInt, EBoolean, an enum, an explicit default)
+      // and any single-valued feature with lowerBound>=1 → ¡T!
+      boolean optional =
+          feature.getLowerBound() == 0
+              && (feature instanceof EReference
+                  || (baseType != Type.ERROR && mayBeNull((EAttribute) feature)));
+      return optional ? Type.optional(baseType) : Type.singleton(baseType);
     }
+  }
+
+  /** Primitive Java types: EMF never returns {@code null} for an attribute of such a type. */
+  private static final Set<String> PRIMITIVES =
+      Set.of("int", "long", "short", "byte", "char", "boolean", "float", "double");
+
+  /**
+   * Whether EMF may return {@code null} for the unset single-valued attribute {@code attribute}:
+   * not for a primitive data type ({@code EInt}, {@code EBoolean}, …), an enum (EMF returns its
+   * first literal) or an explicit default value, but for every object type ({@code EString},
+   * {@code EIntegerObject}, {@code EDate}, …) without default.
+   *
+   * @param attribute a single-valued attribute
+   * @return true if its value may be {@code null}
+   */
+  static boolean mayBeNull(EAttribute attribute) {
+    if (attribute.getEType() instanceof EEnum
+        || attribute.getDefaultValueLiteral() != null
+        || PRIMITIVES.contains(attribute.getEType().getInstanceClassName())) {
+      return false;
+    }
+    Class<?> instanceClass = attribute.getEType().getInstanceClass();
+    return instanceClass == null || !instanceClass.isPrimitive();
   }
 
   /**

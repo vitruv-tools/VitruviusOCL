@@ -28,8 +28,7 @@ import tools.vitruv.dsls.vitruvocl.adapter.emf.MetamodelWrapper;
 /**
  * Editor support for {@code context {A, B}} (#34): completion on {@code self} offers only the
  * features every class has with the same type, and the hover explains the context list. Features of
- * different types are covered by the type checker tests (ClassLevelOperationsTest), as spaceMission
- * has none.
+ * different element types are covered by the type checker tests (ClassLevelOperationsTest).
  */
 class ContextListEditorTest {
 
@@ -64,10 +63,11 @@ class ContextListEditorTest {
 
   @Test
   void completionHidesFeaturesNotEveryClassHas() {
+    // Spacecraft.name is 0..1 (?String?), Payload.name 1..1 (!String!): not the same type either
     assertThat(
             completeAfterSelf("context {spaceMission::Spacecraft, spaceMission::Payload} inv a:"))
-        .contains("name")
-        .doesNotContain("mass", "payloads", "powerConsumption");
+        .contains("oclType()")
+        .doesNotContain("name", "mass", "payloads", "powerConsumption");
   }
 
   @Test

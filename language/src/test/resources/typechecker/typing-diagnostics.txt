@@ -63,12 +63,12 @@ context family::Member inv:
 => node classifierContextCS 1:0 family::Member
 => node invCS 1:23 Boolean
 => node specificationCS 2:2 ERROR
-=> node prefixedExpCS 2:2 !String!
+=> node prefixedExpCS 2:2 ?String?
 => node selfExpCS 2:2 family::Member
-=> node navigationTargetCS 2:7 !String!
+=> node navigationTargetCS 2:7 ?String?
 => node prefixedExpCS 2:19 family::Member
 => node selfExpCS 2:19 family::Member
-=> 2:2--1:-1 ERROR type-checker fix=null | Correspondence operator ~ requires object type on left side, got: String
+=> 2:2--1:-1 ERROR type-checker fix=null | Correspondence operator ~ requires object type on left side, got: ?String?
 
 ### correspondenceOperatorPrimitiveRight
 context family::Member inv:
@@ -397,13 +397,13 @@ context family::Member::rename(n : String)
 => node specificationCS 2:8 Boolean
 => node infixedExpCS 2:8 Boolean
 => node infixedExpCS 2:8 Boolean
-=> node prefixedExpCS 2:8 !String!
+=> node prefixedExpCS 2:8 ?String?
 => node selfExpCS 2:8 family::Member
-=> node navigationTargetCS 2:13 !String!
-=> node navigationChainCS 2:22 !String!
-=> node prefixedExpCS 2:30 !String!
+=> node navigationTargetCS 2:13 ?String?
+=> node navigationChainCS 2:22 ?String?
+=> node prefixedExpCS 2:30 ?String?
 => node selfExpCS 2:30 family::Member
-=> node navigationTargetCS 2:35 !String!
+=> node navigationTargetCS 2:35 ?String?
 => node prefixedExpCS 2:48 Boolean
 => node literalExpCS 2:48 Boolean
 
@@ -416,10 +416,10 @@ context family::Member::rename(n : String)
 => node postCS 2:2 Boolean
 => node specificationCS 2:8 Boolean
 => node infixedExpCS 2:8 Boolean
-=> node prefixedExpCS 2:8 !String!
+=> node prefixedExpCS 2:8 ?String?
 => node selfExpCS 2:8 family::Member
-=> node navigationTargetCS 2:13 !String!
-=> node navigationChainCS 2:22 !String!
+=> node navigationTargetCS 2:13 ?String?
+=> node navigationChainCS 2:22 ?String?
 => node prefixedExpCS 2:30 String
 => node variableExpCS 2:30 String
 
@@ -434,7 +434,7 @@ context family::Member inv:
 => node infixedExpCS 2:2 Boolean
 => node prefixedExpCS 2:2 ERROR
 => node selfExpCS 2:2 family::Member
-=> node navigationTargetCS 2:7 !String!
+=> node navigationTargetCS 2:7 ?String?
 => node navigationChainCS 2:16 ERROR
 => node prefixedExpCS 2:24 String
 => node literalExpCS 2:24 String
@@ -451,7 +451,7 @@ context family::Member::rename(n : String)
 => node infixedExpCS 2:7 Boolean
 => node prefixedExpCS 2:7 ERROR
 => node selfExpCS 2:7 family::Member
-=> node navigationTargetCS 2:12 !String!
+=> node navigationTargetCS 2:12 ?String?
 => node navigationChainCS 2:21 ERROR
 => node prefixedExpCS 2:29 String
 => node variableExpCS 2:29 String
@@ -565,7 +565,7 @@ context family::Family::rename(n : String)
 => node lifecyclePredicateCS 2:13 !Boolean!
 => node prefixedExpCS 2:39 Integer
 => node literalExpCS 2:39 Integer
-=> 2:39--1:-1 ERROR type-checker fix=null | Type mismatch: attribute 'lastName' expects !String!, got Integer
+=> 2:39--1:-1 ERROR type-checker fix=null | Type mismatch: attribute 'lastName' expects ?String?, got Integer
 
 ### lifecycleAggregateSubtypeAttribute
 context family::Family::rename(n : String)
@@ -621,9 +621,9 @@ context family::Member::rename(n : String)
 => node specificationCS 2:8 ERROR
 => node prefixedExpCS 2:8 ERROR
 => node selfExpCS 2:8 family::Member
-=> node navigationTargetCS 2:13 !String!
+=> node navigationTargetCS 2:13 ?String?
 => node lifecyclePredicateCS 2:23 ERROR
-=> 2:23--1:-1 ERROR type-checker fix=null | 'OCLisModified' requires an object receiver, got !String!
+=> 2:23--1:-1 ERROR type-checker fix=null | 'OCLisModified' requires an object receiver, got ?String?
 
 ### allInstances
 context family::Member inv:
@@ -669,7 +669,7 @@ context family::Member inv:
 => node infixedExpCS 2:2 Boolean
 => node prefixedExpCS 2:2 ERROR
 => node selfExpCS 2:2 family::Member
-=> node navigationTargetCS 2:7 !String!
+=> node navigationTargetCS 2:7 ?String?
 => node prefixedExpCS 2:41 Integer
 => node literalExpCS 2:41 Integer
 => 2:17--1:-1 ERROR type-checker fix=null | allInstances() requires metaclass receiver
@@ -777,19 +777,19 @@ context family::Family inv:
 ### oclAsTypeCollectionTarget
 context family::Member inv:
   self.firstName.oclAsType(Set(String))
-=> inv 1 !String!
+=> inv 1 ?String?
 => node contextDeclCS 1:0 family::Member
 => node classifierContextCS 1:0 family::Member
 => node invCS 1:23 ERROR
-=> node specificationCS 2:2 !String!
-=> node prefixedExpCS 2:2 !String!
+=> node specificationCS 2:2 ?String?
+=> node prefixedExpCS 2:2 ?String?
 => node selfExpCS 2:2 family::Member
-=> node navigationTargetCS 2:7 !String!
-=> node typeOpCS 2:17 !String!
+=> node navigationTargetCS 2:7 ?String?
+=> node typeOpCS 2:17 ?String?
 => node typeExpCS 2:27 String
 => node collectionTypeCS 2:27 {String}
 => node primitiveTypeCS 2:31 String
-=> 1:23--1:-1 ERROR type-checker fix=null | Invariant must be Boolean, got !String!
+=> 1:23--1:-1 ERROR type-checker fix=null | Invariant must be Boolean, got ?String?
 
 ### oclAsTypeUnrelatedPrimitive
 context family::Member inv:
@@ -801,10 +801,10 @@ context family::Member inv:
 => node specificationCS 2:2 ERROR
 => node prefixedExpCS 2:2 ERROR
 => node selfExpCS 2:2 family::Member
-=> node navigationTargetCS 2:7 !String!
+=> node navigationTargetCS 2:7 ?String?
 => node typeOpCS 2:17 ERROR
 => node primitiveTypeCS 2:27 Integer
-=> 2:17--1:-1 ERROR type-checker fix=null | Cannot cast !String! to unrelated type Integer
+=> 2:17--1:-1 ERROR type-checker fix=null | Cannot cast ?String? to unrelated type Integer
 
 ### oclAsTypeObjectToPrimitive
 context family::Member inv:

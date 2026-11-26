@@ -67,7 +67,7 @@ final class StringOperationEvaluation {
 
     Value arg = context.evaluate(ctx.arg);
     if (arg.isEmpty()) {
-      return receiver;
+      return Value.empty(Type.optional(Type.STRING)); // an empty operand: empty result
     }
 
     String argStr = arg.getElements().get(0).tryGetString();
@@ -90,6 +90,9 @@ final class StringOperationEvaluation {
    */
   Value length(VitruvOCLParser.LengthOpContext ctx) {
     Value receiver = context.receiver();
+    if (receiver.isEmpty()) {
+      return Value.empty(Type.optional(Type.INTEGER)); // ¿String? receiver without value
+    }
     if (receiver.size() == 1) {
       String str = receiver.getElements().get(0).tryGetString();
       if (str != null) {
@@ -118,8 +121,8 @@ final class StringOperationEvaluation {
     Value startVal = context.evaluate(ctx.start);
     Value endVal = context.evaluate(ctx.end);
 
-    if (startVal.isEmpty() || endVal.isEmpty()) {
-      return Value.of(List.of(), Type.STRING);
+    if (receiver.isEmpty() || startVal.isEmpty() || endVal.isEmpty()) {
+      return Value.empty(Type.optional(Type.STRING));
     }
 
     // bounds that are no integers fail here, see ErrorFreeAnalysis; long bounds beyond any
@@ -204,7 +207,7 @@ final class StringOperationEvaluation {
   Value indexOf(VitruvOCLParser.IndexOfOpContext ctx) {
     Value receiver = context.receiver();
     if (receiver.isEmpty()) {
-      return Value.intValue(0);
+      return Value.empty(Type.optional(Type.INTEGER));
     }
 
     String str = receiver.getElements().get(0).tryGetString();
@@ -214,7 +217,7 @@ final class StringOperationEvaluation {
 
     Value arg = context.evaluate(ctx.arg);
     if (arg.isEmpty()) {
-      return Value.intValue(0);
+      return Value.empty(Type.optional(Type.INTEGER));
     }
 
     String searchStr = arg.getElements().get(0).tryGetString();
@@ -241,7 +244,7 @@ final class StringOperationEvaluation {
   Value equalsIgnoreCase(VitruvOCLParser.EqualsIgnoreCaseOpContext ctx) {
     Value receiver = context.receiver();
     if (receiver.isEmpty()) {
-      return Value.boolValue(false);
+      return Value.empty(Type.optional(Type.BOOLEAN));
     }
 
     String str = receiver.getElements().get(0).tryGetString();
@@ -251,7 +254,7 @@ final class StringOperationEvaluation {
 
     Value arg = context.evaluate(ctx.arg);
     if (arg.isEmpty()) {
-      return Value.boolValue(false);
+      return Value.empty(Type.optional(Type.BOOLEAN));
     }
 
     String compareStr = arg.getElements().get(0).tryGetString();
@@ -368,7 +371,7 @@ final class StringOperationEvaluation {
   Value matches(VitruvOCLParser.MatchesOpContext ctx) {
     Value receiver = context.receiver();
     if (receiver.isEmpty()) {
-      return Value.boolValue(false);
+      return Value.empty(Type.optional(Type.BOOLEAN));
     }
     String str = receiver.getElements().get(0).tryGetString();
     if (str == null) {
@@ -376,7 +379,7 @@ final class StringOperationEvaluation {
     }
     Value argVal = context.evaluate(ctx.arg);
     if (argVal.isEmpty()) {
-      return Value.boolValue(false);
+      return Value.empty(Type.optional(Type.BOOLEAN));
     }
     String pattern = argVal.getElements().get(0).tryGetString();
     if (pattern == null) {
@@ -418,7 +421,7 @@ final class StringOperationEvaluation {
     Value patternVal = context.evaluate(ctx.pattern);
     Value replacementVal = context.evaluate(ctx.replacement);
     if (patternVal.isEmpty() || replacementVal.isEmpty()) {
-      return receiver;
+      return Value.empty(Type.optional(Type.STRING));
     }
     String pattern = patternVal.getElements().get(0).tryGetString();
     String replacement = replacementVal.getElements().get(0).tryGetString();
@@ -456,7 +459,7 @@ final class StringOperationEvaluation {
     Value patternVal = context.evaluate(ctx.pattern);
     Value replacementVal = context.evaluate(ctx.replacement);
     if (patternVal.isEmpty() || replacementVal.isEmpty()) {
-      return receiver;
+      return Value.empty(Type.optional(Type.STRING));
     }
     String pattern = patternVal.getElements().get(0).tryGetString();
     String replacement = replacementVal.getElements().get(0).tryGetString();

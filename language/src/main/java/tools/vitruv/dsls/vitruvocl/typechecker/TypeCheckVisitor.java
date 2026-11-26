@@ -471,9 +471,10 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
         // Forgotten logical operator between two expressions
         resultType = Type.ERROR;
       } else {
-        // Check Boolean conformance (handles both Boolean and !Boolean!)
+        // Check Boolean conformance (Boolean, !Boolean!, ?Boolean? — an empty result holds —
+        // and collections of Boolean)
         Type checkType =
-            specType.isSingleton() || specType.isCollection()
+            specType.isSingleton() || specType.isOptional() || specType.isCollection()
                 ? specType.getElementType()
                 : specType;
         if (!checkType.isConformantTo(Type.BOOLEAN)) {
@@ -1078,12 +1079,12 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
       return Type.BOOLEAN;
     }
 
-    if (!leftType.isConformantTo(Type.BOOLEAN)) {
+    if (!TypeResolver.unwrapToScalar(leftType).isConformantTo(Type.BOOLEAN)) {
       org.antlr.v4.runtime.Token ls = ctx.left.getStart();
       reportError(ls, "Left operand of 'implies' must be Boolean, got " + leftType);
     }
 
-    if (!rightType.isConformantTo(Type.BOOLEAN)) {
+    if (!TypeResolver.unwrapToScalar(rightType).isConformantTo(Type.BOOLEAN)) {
       // Try to find the unparsed navigation step right after ctx.right that caused the issue
       // (e.g. .reject(~, , , ...) that ANTLR couldn't parse due to extra commas).
       if (!syntaxRecovery.reportUnparsedCorrCallAfter(ctx.right)) {
@@ -1150,8 +1151,8 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
   public Type visitUnaryMinus(VitruvOCLParser.UnaryMinusContext ctx) {
     Type operandType = visit(ctx.operand);
 
-    // Only unwrap singletons ¡T!, not collections
-    Type baseType = operandType.isSingleton() ? operandType.getElementType() : operandType;
+    // Unwrap ¡T! and ¿T? (an empty operand gives an empty result), not collections
+    Type baseType = TypeResolver.unwrapToScalar(operandType);
 
     if (baseType.isCollection()) {
       reportError(ctx, "Unary minus requires numeric type, got " + operandType);
@@ -1189,8 +1190,8 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
   public Type visitLogicalNot(VitruvOCLParser.LogicalNotContext ctx) {
     Type operandType = visit(ctx.operand);
 
-    // Only unwrap singletons ¡T!, not collections
-    Type baseType = operandType.isSingleton() ? operandType.getElementType() : operandType;
+    // Unwrap ¡T! and ¿T? (an empty operand gives an empty result), not collections
+    Type baseType = TypeResolver.unwrapToScalar(operandType);
 
     if (baseType.isCollection()) {
       reportError(ctx, "Logical not requires Boolean type, got " + operandType);
@@ -1604,7 +1605,8 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
       condType = visit(exp);
     }
     if (condType != null && condType != Type.ERROR) {
-      Type condCheck = condType.isSingleton() ? condType.getElementType() : condType;
+      // ¿Boolean? is allowed: an empty condition takes the else branch
+      Type condCheck = TypeResolver.unwrapToScalar(condType);
       if (condCheck.isCollection() || !condCheck.isConformantTo(Type.BOOLEAN)) {
         reportError(ctx, "If condition must be Boolean, got " + condType);
       }

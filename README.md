@@ -78,13 +78,32 @@ Everything-is-a-collection principle from OCL#:
 
 | Notation | Meaning | Example |
 |---|---|---|
-| `¡T!` | Singleton (exactly 1) | `self.name` |
+| `¡T!` | Singleton (exactly 1) | `self.value` (an `EInt`) |
 | `[]` | Empty / null | failed lookup |
 | `{T}` | Set (unique, unordered) | |
 | `[T]` | Sequence (ordered) | |
 | `{{T}}` | Bag (non-unique, unordered) | |
 | `⟨T⟩` | OrderedSet (unique, ordered) | |
-| `?T?` | Optional (0 or 1) | null-safe ops |
+| `?T?` | Optional (0 or 1) | `self.name` (an `EString` with lower bound 0) |
+
+A single-valued feature with lower bound 0 is optional `?T?` when EMF may return `null` for it:
+every reference, and every attribute of an object type (`EString`, `EIntegerObject`, `EDate`, …)
+without default value. Attributes of a primitive type (`EInt`, `EBoolean`, …), enums and attributes
+with a default value always have a value and stay `¡T!`. This also holds for the Ecore metamodel in
+linguistic navigation, e.g. `ENamedElement.name` or `EClassifier.instanceClassName` are `?String?`.
+
+Operations pass an empty `?T?` on instead of failing:
+
+- String operations accept `?String?` receivers and arguments; the result is optional (`?R?`) and
+  empty when an operand is (`self.name.toUpper()`, `self.name.matches("[A-Z].*")`,
+  `self.name.length()`). `characters()` and `tokenize()` give an empty sequence.
+- Unary minus and `abs`/`floor`/`round`/… accept `?T?` and keep it.
+- `oclAsType`, `oclIsKindOf` and `oclIsTypeOf` keep the receiver's multiplicity: `?T?` gives `?R?`.
+- `?Boolean?` is allowed as invariant, pre- or postcondition (an empty result holds), as `if`
+  condition (empty takes the `else` branch), with `not` (stays empty), `implies` (empty makes it
+  true) and in iterator bodies, where an empty result counts as `false` (`select` drops the
+  element, `reject` keeps it, `forAll` fails). `and`/`or`/`xor` with an empty operand are `false`;
+  comparisons with an empty operand are `true`.
 
 `Type` is immutable; collection types are created via factory methods (`Type.set(T)`, `Type.sequence(T)`, etc.).
 

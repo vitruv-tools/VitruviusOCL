@@ -175,7 +175,8 @@ final class NumericOperationTyping {
       return Type.ERROR; // already reported upstream
     }
 
-    Type checkType = receiverType.isSingleton() ? receiverType.getElementType() : receiverType;
+    // ¡T! and ¿T? (an empty receiver gives an empty result) are scalar
+    Type checkType = TypeResolver.unwrapToScalar(receiverType);
 
     // Reject collections — abs/floor/ceil/round require scalar receiver
     if (checkType.isCollection()) {

@@ -132,11 +132,23 @@ final class MetamodelOperationTyping {
   }
 
   /**
-   * Type checks {@code oclAsType(T)}: casts the receiver to the target type while preserving its
-   * multiplicity, only the member type τ is replaced:
+   * The type {@code member} with the multiplicity of {@code receiver}: the same collection kind, an
+   * optional, or a singleton (also for a bare type, which is implicitly {@code ¡T!}).
+   */
+  private static Type keepMultiplicity(Type receiver, Type member) {
+    if (receiver.isCollection() && !receiver.isSingleton()) {
+      return Type.preserveCollectionKind(receiver, member);
+    }
+    return receiver.isOptional() ? Type.optional(member) : Type.singleton(member);
+  }
+
+  /**
+   * Type checks {@code oclAsType(T)}. It casts the receiver to the target type while preserving
+   * its multiplicity, only the member type τ is replaced:
    *
    * <ul>
    *   <li>{@code ¡Shape! .oclAsType(Box)} → {@code ¡Box!}
+   *   <li>{@code ¿Shape? .oclAsType(Box)} → {@code ¿Box?}
    *   <li>{@code {Shape} .oclAsType(Box)} → {@code {Box}}
    *   <li>{@code [Real] .oclAsType(Set(Integer))} → {@code [Integer]} (a collection target only
    *       contributes its member type, as at runtime)
@@ -166,11 +178,7 @@ final class MetamodelOperationTyping {
       targetType = memberType(targetType);
     }
 
-    // Bare metaclass types are implicitly ¡T! (singleton)
-    Type resultType =
-        receiverType.isCollection() && !receiverType.isSingleton()
-            ? Type.preserveCollectionKind(receiverType, targetType)
-            : Type.singleton(targetType);
+    Type resultType = keepMultiplicity(receiverType, targetType);
 
     context.recordType(ctx, resultType);
     context.recordType(ctx.type, targetType);
@@ -179,8 +187,9 @@ final class MetamodelOperationTyping {
 
   /**
    * Type checks a type test ({@code oclIsKindOf}/{@code oclIsTypeOf}): a single {@code !Boolean!}
-   * for a singleton {@code !T!} or bare metaclass receiver, one Boolean per element (same
-   * collection kind) for a multi-valued receiver. A singleton must not be wrapped in a set first,
+   * for a singleton {@code !T!} or bare metaclass receiver, {@code ?Boolean?} for an optional
+   * receiver (empty if it is), one Boolean per element (same collection kind) for a multi-valued
+   * receiver. A singleton must not be wrapped in a set first,
    * or the result would be {@code {Boolean}} instead of {@code !Boolean!}.
    */
   private Type typeTest(ParserRuleContext ctx, VitruvOCLParser.TypeExpCSContext type) {
@@ -191,10 +200,7 @@ final class MetamodelOperationTyping {
 
     Type targetType = context.check(type);
 
-    Type resultType =
-        receiverType.isCollection() && !receiverType.isSingleton()
-            ? Type.preserveCollectionKind(receiverType, Type.BOOLEAN)
-            : Type.singleton(Type.BOOLEAN);
+    Type resultType = keepMultiplicity(receiverType, Type.BOOLEAN);
 
     context.recordType(ctx, resultType);
     context.recordType(type, targetType);

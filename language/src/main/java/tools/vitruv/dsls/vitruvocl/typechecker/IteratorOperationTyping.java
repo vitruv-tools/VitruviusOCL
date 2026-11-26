@@ -82,7 +82,10 @@ final class IteratorOperationTyping {
         ctx.body,
         "select",
         bodyType -> {
-          Type checkType = bodyType.isCollection() ? bodyType.getElementType() : bodyType;
+          Type checkType =
+              bodyType.isCollection() || bodyType.isOptional()
+                  ? bodyType.getElementType()
+                  : bodyType;
 
           if (!checkType.isConformantTo(Type.BOOLEAN)) {
             context.error(ctx, "select body must return Boolean");
@@ -446,7 +449,10 @@ final class IteratorOperationTyping {
         ctx.body,
         "one",
         bodyType -> {
-          Type checkType = bodyType.isCollection() ? bodyType.getElementType() : bodyType;
+          Type checkType =
+              bodyType.isCollection() || bodyType.isOptional()
+                  ? bodyType.getElementType()
+                  : bodyType;
           if (!checkType.isConformantTo(Type.BOOLEAN)) {
             context.error(ctx, "one() predicate must return Boolean");
           }
@@ -487,7 +493,10 @@ final class IteratorOperationTyping {
         ctx.body,
         "any",
         bodyType -> {
-          Type checkType = bodyType.isCollection() ? bodyType.getElementType() : bodyType;
+          Type checkType =
+              bodyType.isCollection() || bodyType.isOptional()
+                  ? bodyType.getElementType()
+                  : bodyType;
           if (!checkType.isConformantTo(Type.BOOLEAN)) {
             context.error(ctx, "any() predicate must return Boolean");
           }
@@ -577,7 +586,7 @@ final class IteratorOperationTyping {
         "sortedBy",
         bodyType -> {
           // body should return something comparable (numeric or string)
-          Type checkType = bodyType.isSingleton() ? bodyType.getElementType() : bodyType;
+          Type checkType = TypeResolver.unwrapToScalar(bodyType); // ¡T! or ¿T?
           if (checkType != Type.ANY
               && !TypeResolver.isNumeric(checkType)
               && !checkType.isConformantTo(Type.STRING)
