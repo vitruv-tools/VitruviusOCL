@@ -466,7 +466,9 @@ final class MetamodelOperationEvaluation {
     }
 
     Type targetElemType = targetType;
-    while ((targetElemType.isCollection() || targetElemType.isSingleton())
+    while ((targetElemType.isCollection()
+            || targetElemType.isSingleton()
+            || targetElemType.isOptional())
         && targetElemType.getElementType() != targetElemType) {
       targetElemType = targetElemType.getElementType();
     }
@@ -511,10 +513,12 @@ final class MetamodelOperationEvaluation {
       // else: non-metaclass element — filter it out
     }
 
-    // Result type: singleton if receiver was singleton or bare metaclass, collection otherwise
+    // Result type: the collection kind of a multi-valued receiver, else single — optional if the
+    // type checker typed it so (a downcast, an optional receiver), as the cast may drop the element
     Type resultType;
     if (receiver.getRuntimeType().isSingleton() || !receiver.getRuntimeType().isCollection()) {
-      resultType = Type.singleton(targetElemType);
+      resultType =
+          targetType.isOptional() ? Type.optional(targetElemType) : Type.singleton(targetElemType);
     } else {
       resultType = Type.preserveCollectionKind(receiver.getRuntimeType(), targetElemType);
     }

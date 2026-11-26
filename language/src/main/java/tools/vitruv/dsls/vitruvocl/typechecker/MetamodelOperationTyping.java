@@ -149,13 +149,16 @@ final class MetamodelOperationTyping {
    * <ul>
    *   <li>{@code ¡Shape! .oclAsType(Box)} → {@code ¡Box!}
    *   <li>{@code ¿Shape? .oclAsType(Box)} → {@code ¿Box?}
+   *   <li>{@code ¡Shape! .oclAsType(Box)} → {@code ¿Box?} for a downcast: a {@code Circle} is
+   *       dropped
    *   <li>{@code {Shape} .oclAsType(Box)} → {@code {Box}}
    *   <li>{@code [Real] .oclAsType(Set(Integer))} → {@code [Integer]} (a collection target only
    *       contributes its member type, as at runtime)
    * </ul>
    *
    * <p>A cast involving a primitive type whose member types are unrelated (neither conforms to the
-   * other) is an error; casts between metaclasses are checked at runtime.
+   * other) is an error, and so is a cast between two classes no class conforms to (EMF has multiple
+   * inheritance, so unrelated classes may have a common subclass).
    *
    * @param ctx the oclAsType operation node
    * @return the cast type with preserved multiplicity, or {@link Type#ERROR}
@@ -178,7 +181,22 @@ final class MetamodelOperationTyping {
       targetType = memberType(targetType);
     }
 
+    MetaclassCasts.Kind kind = metaclassCast(receiverType, targetType);
+    if (kind == MetaclassCasts.Kind.IMPOSSIBLE) {
+      context.error(
+          ctx,
+          "Cannot cast "
+              + receiverType
+              + " to unrelated type "
+              + targetType
+              + " (no class is a kind of both, so the result would always be empty)");
+      context.recordType(ctx, Type.ERROR);
+      return Type.ERROR;
+    }
     Type resultType = keepMultiplicity(receiverType, targetType);
+    if (kind == MetaclassCasts.Kind.MAY_FAIL && !receiverType.isCollection()) {
+      resultType = Type.optional(memberType(targetType)); // a downcast may drop the element
+    }
 
     context.recordType(ctx, resultType);
     context.recordType(ctx.type, targetType);
@@ -208,10 +226,22 @@ final class MetamodelOperationTyping {
   }
 
   /**
+   * How a cast between two classes behaves, see {@link MetaclassCasts}; {@code ALWAYS} if one of
+   * the member types is no class.
+   */
+  private MetaclassCasts.Kind metaclassCast(Type source, Type target) {
+    Type from = memberType(source);
+    Type to = memberType(target);
+    if (!from.isMetaclassType() || !to.isMetaclassType()) {
+      return MetaclassCasts.Kind.ALWAYS;
+    }
+    return MetaclassCasts.classify(from.getEClass(), to.getEClass(), context.metamodels());
+  }
+
+  /**
    * Whether a value of {@code source} can be an instance of {@code target}. Casts between two
-   * metaclasses are always possible statically (EMF has multiple inheritance, and every class is an
-   * {@code EObject}), so only casts involving a primitive type are checked: their member types must
-   * be related by conformance in either direction, or one of them is untyped.
+   * metaclasses pass here and are classified by {@link #metaclassCast}; casts involving a primitive
+   * type must be related by conformance in either direction, or one of them is untyped.
    */
   private static boolean isPossibleCast(Type source, Type target) {
     Type from = memberType(source);

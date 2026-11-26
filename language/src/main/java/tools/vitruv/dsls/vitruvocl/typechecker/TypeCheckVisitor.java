@@ -3101,5 +3101,10 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
     public ScopeAnnotator scopes() {
       return scopeAnnotator;
     }
+
+    @Override
+    public ModelAccess metamodels() {
+      return specification;
+    }
   }
 }

@@ -656,15 +656,17 @@ public final class OclOperationDocs {
     m.put(
         "oclAsType",
         op(
-            "OclAny.oclAsType(type: " + T_OCL_TYPE + ") → ¡T!",
-            "Downcasts `self` to `type`, returning a singleton ¡T!. "
-                + "In OCL# everything is a collection, so the result is always a singleton "
-                + "with one element. Use `oclIsKindOf` to guard before casting. "
+            "OclAny.oclAsType(type: " + T_OCL_TYPE + ") → ¡T! | ¿T?",
+            "Casts `self` to `type`, keeping its multiplicity. An upcast always succeeds (¡T!); a"
+                + " downcast drops an element of another class, so it yields ¿T? for a single"
+                + " value. A cast between classes no class extends both is an error. "
+                + "Use `oclIsKindOf` to guard before casting. "
                 + "Mandatory for `eGet(f)` results, whose type is only known at runtime: "
                 + "`m.eGet(f).oclAsType(String)` (checked: values of another type are"
                 + " dropped; cast enum values to their enumeration, e.g."
                 + " `oclAsType(Color)`).",
-            "A singleton ¡T! containing the cast object",
+            "The cast object(s): ¡T! for an upcast, ¿T? for a downcast of a single value, the"
+                + " same collection kind for a collection",
             param("type", T_OCL_TYPE, "The target metaclass (e.g. `JavaMM::Method`)")));
 
     // ------------------------------------------------------------------

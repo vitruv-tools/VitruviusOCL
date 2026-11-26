@@ -200,11 +200,16 @@ final class IteratorOperationTyping {
             return Type.ERROR;
           }
 
-          // element type from the body; ¡T! unwraps to T (collection bodies stay nested and are
-          // flattened explicitly with flatten())
-          Type resultElemType = bodyType.isSingleton() ? bodyType.getElementType() : bodyType;
+          // element type from the body; ¡U! and ¿U? unwrap to U — the evaluator adds the body's
+          // 0 or 1 values — (collection bodies stay nested and are flattened with flatten())
+          Type resultElemType =
+              bodyType.isSingleton() || bodyType.isOptional()
+                  ? bodyType.getElementType()
+                  : bodyType;
           Type resultType;
-          if (receiverType.isSingleton()) {
+          if (receiverType.isSingleton() && bodyType.isOptional()) {
+            resultType = Type.optional(resultElemType); // ¡T! with a ¿U? body → ¿U?
+          } else if (receiverType.isSingleton()) {
             resultType = Type.singleton(resultElemType); // ¡T! → ¡U!
           } else if (receiverType.isOptional()) {
             resultType = Type.optional(resultElemType); // ¿T? → ¿U?

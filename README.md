@@ -99,6 +99,10 @@ Operations pass an empty `?T?` on instead of failing:
   `self.name.length()`). `characters()` and `tokenize()` give an empty sequence.
 - Unary minus and `abs`/`floor`/`round`/… accept `?T?` and keep it.
 - `oclAsType`, `oclIsKindOf` and `oclIsTypeOf` keep the receiver's multiplicity: `?T?` gives `?R?`.
+- A cast between classes is checked like at runtime: an upcast keeps `¡T!`, a downcast gives `?R?`
+  (an element of another subclass is dropped), e.g. `self.oclAsType(SubA)` on an `Item` is
+  `?SubA?`. A cast between classes that no class extends both (EMF has multiple inheritance) is a
+  type error, as its result would always be empty — also a cast into another metamodel.
 - `?Boolean?` is allowed as invariant, pre- or postcondition (an empty result holds), as `if`
   condition (empty takes the `else` branch), with `not` (stays empty), `implies` (empty makes it
   true) and in iterator bodies, where an empty result counts as `false` (`select` drops the

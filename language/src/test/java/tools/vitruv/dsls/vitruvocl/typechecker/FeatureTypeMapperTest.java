@@ -76,6 +76,10 @@ class FeatureTypeMapperTest {
     sub1.getESuperTypes().add(base);
     EClass sub2 = eClass(pkg, "Sub2");
     sub2.getESuperTypes().add(base);
+    // a common subclass of Holder and Base: a cast between them may succeed
+    EClass mixed = eClass(pkg, "Mixed");
+    mixed.getESuperTypes().add(sub1);
+    mixed.getESuperTypes().add(holder);
 
     attribute(holder, "aString", EcorePackage.Literals.ESTRING, 1, 1);
     attribute(holder, "anInt", EcorePackage.Literals.EINT, 0, 1);
@@ -241,6 +245,16 @@ class FeatureTypeMapperTest {
           self.bases.select(b | self.optBooleanObject).size() >= 0 => ok
           self.optionalRef.oclAsType(ftm::Holder) => Invariant must be Boolean, got ?ftm::Holder?
           self.optionalRef.oclIsKindOf(ftm::Holder) => ok
+          self.oclAsType(ftm::Holder)  => Invariant must be Boolean, got !ftm::Holder!
+          self.oclAsType(ecore::EObject) => Invariant must be Boolean, got !ecore::EObject!
+          self.oclAsType(ftm::Base)    => Invariant must be Boolean, got ?ftm::Base?
+          self.oclAsType(ftm::Sub2)    => Cannot cast ftm::Holder to unrelated type ftm::Sub2 ...
+          self.base.oclAsType(ftm::Base) => Invariant must be Boolean, got !ftm::Base!
+          self.base.oclAsType(ftm::Sub1) => Invariant must be Boolean, got ?ftm::Sub1?
+          self.base.oclAsType(ftm::Holder) => Invariant must be Boolean, got ?ftm::Holder?
+          self.bases.oclAsType(ftm::Sub1) => Invariant must be Boolean, got <ftm::Sub1>
+          self.bases.oclAsType(ftm::Base) => Invariant must be Boolean, got <ftm::Base>
+          self.base.oclAsType(ftm::Sub1).oclAsType(ftm::Sub2) => Cannot cast ?ftm::Sub1? to unrelated type ftm::Sub2 ...
           self.orderedUnique          => Invariant must be Boolean, got <Integer>
           self.orderedNonUnique       => Invariant must be Boolean, got [Integer]
           self.unorderedUnique        => Invariant must be Boolean, got {Integer}

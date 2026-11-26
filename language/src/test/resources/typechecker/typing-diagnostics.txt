@@ -743,20 +743,19 @@ context family::Member inv:
 => node variableExpCS 2:2 ERROR
 => 2:2-2:6 ERROR type-checker fix=null | Undefined variable: nope
 
-### oclAsTypeSingle
+### oclAsTypeUnrelatedClasses
 context family::Member inv:
   self.oclAsType(persons::Person)
-=> inv 1 !persons::Person!
+=> inv 1 ERROR
 => node contextDeclCS 1:0 family::Member
 => node classifierContextCS 1:0 family::Member
-=> node invCS 1:23 ERROR
-=> node specificationCS 2:2 !persons::Person!
-=> node prefixedExpCS 2:2 !persons::Person!
+=> node invCS 1:23 Boolean
+=> node specificationCS 2:2 ERROR
+=> node prefixedExpCS 2:2 ERROR
 => node selfExpCS 2:2 family::Member
-=> node typeOpCS 2:7 !persons::Person!
-=> node typeExpCS 2:17 persons::Person
+=> node typeOpCS 2:7 ERROR
 => node typeNameExpCS 2:17 persons::Person
-=> 1:23--1:-1 ERROR type-checker fix=null | Invariant must be Boolean, got !persons::Person!
+=> 2:7--1:-1 ERROR type-checker fix=null | Cannot cast family::Member to unrelated type persons::Person (no class is a kind of both, so the result would always be empty)
 
 ### oclAsTypeCollection
 context family::Family inv:
