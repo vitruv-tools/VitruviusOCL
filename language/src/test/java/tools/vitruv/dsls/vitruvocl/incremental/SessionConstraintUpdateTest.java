@@ -162,9 +162,9 @@ class SessionConstraintUpdateTest {
   @Test
   void updateBeforeInitializeFails() {
     EdgeFixture fx = EdgeFixture.create();
+    IncrementalConfig config = IncrementalConfig.of(IncrementalLevel.READ_SET);
     try (IncrementalSession session =
-        new IncrementalSession(
-            List.of(VALUE), fx.model().wrapper(), IncrementalConfig.of(IncrementalLevel.READ_SET))) {
+        new IncrementalSession(List.of(VALUE), fx.model().wrapper(), config)) {
       List<String> constraints = List.of(LABEL);
       assertThrows(IllegalStateException.class, () -> session.updateConstraints(constraints));
     }

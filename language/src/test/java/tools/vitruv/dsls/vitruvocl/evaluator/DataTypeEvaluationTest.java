@@ -345,13 +345,13 @@ class DataTypeEvaluationTest {
     pkg.setNsPrefix("pal");
     pkg.setNsURI("http://vitruvocl.test/pal");
 
-    EEnum color = enumeration(pkg, "Color", "RED", "GREEN", "BLUE");
     EEnum shade = enumeration(pkg, "Shade", "LIGHT", "DARK");
     shade.setInstanceClass(GeneratedShade.class);
 
     EClass thing = f.createEClass();
     thing.setName("Thing");
     pkg.getEClassifiers().add(thing);
+    EEnum color = enumeration(pkg, "Color", "RED", "GREEN", "BLUE");
     attribute(thing, "name", EcorePackage.Literals.ESTRING, false);
     attribute(thing, "l", EcorePackage.Literals.ELONG, false);
     attribute(thing, "color", color, false);

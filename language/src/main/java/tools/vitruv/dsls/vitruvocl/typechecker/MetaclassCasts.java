@@ -88,7 +88,9 @@ final class MetaclassCasts {
     return target == EcorePackage.Literals.EOBJECT || target.isSuperTypeOf(actual);
   }
 
-  /** The classes of the registered metamodels and of the packages of {@code from} and {@code to}. */
+  /**
+   * The classes of the registered metamodels and of the packages of {@code from} and {@code to}.
+   */
   private static Set<EClass> candidates(EClass from, EClass to, ModelAccess metamodels) {
     Set<EClass> classes = new LinkedHashSet<>();
     if (metamodels != null) {

@@ -124,7 +124,8 @@ class MirrorTypeTest {
         Type.orderedSet(Type.mirror(specialPort)).isConformantTo(Type.set(Type.mirror(port))));
     assertFalse(Type.set(Type.mirror(port)).isConformantTo(Type.set(port)));
     assertTrue(Type.singleton(Type.mirror(port)).isConformantTo(Type.mirror(port)));
-    assertTrue(Type.optional(Type.mirror(port)).isConformantTo(Type.optional(Type.mirror(eObject))));
+    assertTrue(
+        Type.optional(Type.mirror(port)).isConformantTo(Type.optional(Type.mirror(eObject))));
   }
 
   @Test

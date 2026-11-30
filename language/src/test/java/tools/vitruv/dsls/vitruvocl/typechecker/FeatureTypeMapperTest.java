@@ -236,7 +236,6 @@ class FeatureTypeMapperTest {
           self.optString.matches("a") => ok
           self.optString.characters() => Invariant must be Boolean, got [String]
           "a".concat(self.optString)  => Invariant must be Boolean, got ?String?
-          self.optString.substring(1, self.optIntegerObject) => Invariant must be Boolean, got ?String?
           -self.optIntegerObject      => Invariant must be Boolean, got ?Integer?
           self.optIntegerObject.abs() => Invariant must be Boolean, got ?Integer?
           not self.optBooleanObject   => ok
@@ -254,7 +253,6 @@ class FeatureTypeMapperTest {
           self.base.oclAsType(ftm::Holder) => Invariant must be Boolean, got ?ftm::Holder?
           self.bases.oclAsType(ftm::Sub1) => Invariant must be Boolean, got <ftm::Sub1>
           self.bases.oclAsType(ftm::Base) => Invariant must be Boolean, got <ftm::Base>
-          self.base.oclAsType(ftm::Sub1).oclAsType(ftm::Sub2) => Cannot cast ?ftm::Sub1? to unrelated type ftm::Sub2 ...
           self.orderedUnique          => Invariant must be Boolean, got <Integer>
           self.orderedNonUnique       => Invariant must be Boolean, got [Integer]
           self.unorderedUnique        => Invariant must be Boolean, got {Integer}
@@ -279,6 +277,21 @@ class FeatureTypeMapperTest {
     } else {
       assertEquals(expected, actual);
     }
+  }
+
+  /** Rows too long for the table of {@link #featureType}. */
+  @ParameterizedTest(name = "{0}")
+  @CsvSource(
+      delimiterString = "=>",
+      quoteCharacter = '`',
+      value = {
+        "self.optString.substring(1, self.optIntegerObject)"
+            + " => Invariant must be Boolean, got ?String?",
+        "self.base.oclAsType(ftm::Sub1).oclAsType(ftm::Sub2)"
+            + " => Cannot cast ?ftm::Sub1? to unrelated type ftm::Sub2 ..."
+      })
+  void featureTypeOfLongExpression(String body, String expected) {
+    featureType(body, expected);
   }
 
   private static List<CompileError> typeCheck(String source) {

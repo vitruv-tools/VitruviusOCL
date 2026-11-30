@@ -156,8 +156,8 @@ final class MirrorDocs {
   }
 
   private static OperationDoc operationDoc(MirrorOperation op) {
-    StringBuilder description =
-        new StringBuilder("Meta-level operation on a mirror: ").append(op.description()).append('.');
+    StringBuilder description = new StringBuilder("Meta-level operation on a mirror: ");
+    description.append(op.description()).append('.');
     if (op.resultType().isUnknownValued()) {
       description.append("\n\n").append(EGET_CAST);
     }

@@ -122,16 +122,21 @@ class MirrorTypingTest {
     typeChecker.setTokenStream(tokens);
     typeChecker.visit(tree);
 
-    VitruvOCLParser.ClassifierContextCSContext classifier = tree.classifierContextCS(0);
-    VitruvOCLParser.SpecificationCSContext spec =
-        switch (kind) {
-          case "inv" -> classifier.invCS(0).specificationCS(0);
-          case "post" -> classifier.postCS(0).specificationCS(0);
-          default -> classifier.preCS(0).specificationCS(0);
-        };
+    VitruvOCLParser.SpecificationCSContext spec = specification(tree.classifierContextCS(0), kind);
     List<CompileError> relevant =
-        errors.getErrors().stream().filter(e -> !e.getMessage().contains("must be Boolean")).toList();
+        errors.getErrors().stream()
+            .filter(e -> !e.getMessage().contains("must be Boolean"))
+            .toList();
     return new Checked(typeChecker.getNodeTypes().get(spec), relevant);
+  }
+
+  private static VitruvOCLParser.SpecificationCSContext specification(
+      VitruvOCLParser.ClassifierContextCSContext classifier, String kind) {
+    return switch (kind) {
+      case "inv" -> classifier.invCS(0).specificationCS(0);
+      case "post" -> classifier.postCS(0).specificationCS(0);
+      default -> classifier.preCS(0).specificationCS(0);
+    };
   }
 
   private static Checked member(String body) {

@@ -47,8 +47,8 @@ final class MetaLevelTokens {
   static final String META_LEVEL = "metaLevel";
 
   /**
-   * The modifier of the two {@code #} of a shorthand {@code x.#…#}: they frame the navigation on the
-   * meta-level and are colored apart from the steps inside.
+   * The modifier of the two {@code #} of a shorthand {@code x.#…#}: they frame the navigation on
+   * the meta-level and are colored apart from the steps inside.
    */
   static final String FRAME = "frame";
 

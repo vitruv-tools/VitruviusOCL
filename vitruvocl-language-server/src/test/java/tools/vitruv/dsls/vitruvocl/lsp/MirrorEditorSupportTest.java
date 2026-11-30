@@ -122,7 +122,10 @@ class MirrorEditorSupportTest {
     assertThat(
             items.stream()
                 .filter(i -> !"oclAsType".equals(i.getFilterText()))
-                .allMatch(i -> i.getSortText() != null && i.getSortText().compareTo(cast.getSortText()) > 0))
+                .allMatch(
+                    i ->
+                        i.getSortText() != null
+                            && i.getSortText().compareTo(cast.getSortText()) > 0))
         .as("oclAsType is listed first")
         .isTrue();
   }
