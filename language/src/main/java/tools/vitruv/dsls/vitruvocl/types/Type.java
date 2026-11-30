@@ -785,7 +785,7 @@ public abstract class Type {
     @Override
     public String getTypeName() {
       if (UnionClasses.isUnion(eClass)) {
-        return UnionClasses.name(eClass); // {mm::A, mm::B}
+        return UnionClasses.name(eClass); // the member names in braces
       }
       return eClass.getEPackage().getName() + "::" + eClass.getName();
     }

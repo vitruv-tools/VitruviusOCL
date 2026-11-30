@@ -112,8 +112,8 @@ class MirrorEvaluationTest {
   @Test
   void everyWhitelistedOperationHasARuntimeMapping() {
     assertEquals(
-        MirrorOperations.all().stream().map(MirrorOperation::name).collect(Collectors.toSet()),
-        MirrorOperationEvaluation.MAPPED_OPERATIONS);
+        MirrorOperationEvaluation.MAPPED_OPERATIONS,
+        MirrorOperations.all().stream().map(MirrorOperation::name).collect(Collectors.toSet()));
   }
 
   @ParameterizedTest(name = "{0} -> {1} violations")

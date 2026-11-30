@@ -26,6 +26,7 @@ import java.util.function.Consumer;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EReference;
 import org.eclipse.emf.ecore.EStructuralFeature;
+import org.eclipse.emf.ecore.resource.Resource;
 import tools.vitruv.dsls.vitruvocl.VitruvOCLParser;
 import tools.vitruv.dsls.vitruvocl.evaluator.transaction.TransactionModel;
 import tools.vitruv.dsls.vitruvocl.evaluator.transaction.TransactionModel.Containment;
@@ -230,15 +231,19 @@ final class MirrorOperationEvaluation {
         }
       }
       case "eIsProxy" -> results.accept(new OCLElement.BoolValue(mirrored.eIsProxy()));
-      case "eResource" -> {
-        if (mirrored.eResource() != null && mirrored.eResource().getURI() != null) {
-          results.accept(new OCLElement.StringValue(mirrored.eResource().getURI().toString()));
-        }
-      }
+      case "eResource" ->
+          resourceUri(mirrored).ifPresent(uri -> results.accept(new OCLElement.StringValue(uri)));
       default -> {
         // unreachable: apply() only passes names of MAPPED_OPERATIONS
       }
     }
+  }
+
+  /** The URI of the resource holding {@code obj}, if it is in one that has a URI. */
+  private static Optional<String> resourceUri(EObject obj) {
+    return Optional.ofNullable(obj.eResource())
+        .map(Resource::getURI)
+        .map(Object::toString);
   }
 
   // ==================== Containment ====================
@@ -276,18 +281,20 @@ final class MirrorOperationEvaluation {
     return contents;
   }
 
-  /** All transitively contained elements of {@code obj} in pre-order, as mirrors. */
-  /** The mirrors of all contents of {@code obj}, materialized once per evaluation. */
+  /**
+   * All transitively contained elements of {@code obj} in pre-order, as mirrors, materialized once
+   * per evaluation.
+   */
   private List<OCLElement> allContentsOf(EObject obj, boolean preState) {
     Map<EObject, List<OCLElement>> cache = preState ? preStateAllContentsCache : allContentsCache;
-    List<OCLElement> cached = cache.get(obj);
-    if (cached == null) {
-      List<OCLElement> contents = new ArrayList<>();
-      allContents(obj, preState, contents::add);
-      cached = List.copyOf(contents);
-      cache.put(obj, cached); // only after success: a failing read caches nothing
-    }
-    return cached;
+    // a failing read throws out of computeIfAbsent and so caches nothing
+    return cache.computeIfAbsent(
+        obj,
+        key -> {
+          List<OCLElement> contents = new ArrayList<>();
+          allContents(key, preState, contents::add);
+          return List.copyOf(contents);
+        });
   }
 
   private void allContents(EObject obj, boolean preState, Consumer<OCLElement> results) {

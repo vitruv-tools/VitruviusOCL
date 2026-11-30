@@ -1230,9 +1230,10 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
     if (eClass != null) {
       // In value position a type name is its EClass (#34): pkg::C.name, x.eClass() == pkg::C
       Type baseType =
-          TypeNames.isClassValue(ctx)
-              ? Type.metaclassType(org.eclipse.emf.ecore.EcorePackage.Literals.ECLASS)
-              : Type.metaclassType(eClass);
+          Type.metaclassType(
+              TypeNames.isClassValue(ctx)
+                  ? org.eclipse.emf.ecore.EcorePackage.Literals.ECLASS
+                  : eClass);
       nodeTypes.put(ctx, baseType);
       return typeNavigationChain(ctx, baseType);
     }

@@ -105,10 +105,9 @@ final class MetaLevelTokens {
     Type receiver = baseType;
     for (VitruvOCLParser.NavigationChainCSContext step : chain) {
       Type result = step.AT_PRE() != null ? receiver : typeOf(step);
-      if (step.metaNavigationCS() != null || isIntrospect(step) || isMirrorValued(receiver)) {
-        if (result != Type.ERROR) {
-          mark(step);
-        }
+      if ((step.metaNavigationCS() != null || isIntrospect(step) || isMirrorValued(receiver))
+          && result != Type.ERROR) {
+        mark(step);
       }
       receiver = result;
     }

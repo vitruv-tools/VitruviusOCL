@@ -140,19 +140,9 @@ public class SymbolTableImpl implements SymbolTable {
     }
 
     // 2. Qualified metamodel type (Metamodel::Class)
-    if (typeName.contains("::")) {
-      String[] parts = typeName.split("::");
-      if (parts.length == 2) {
-        EClass eClass = wrapper.resolveEClass(parts[0], parts[1]);
-        if (eClass != null) {
-          return Type.metaclassType(eClass);
-        }
-        // Qualified enumeration (Metamodel::Enum), e.g. oclAsType(pal::Color)
-        EEnum eEnum = wrapper.resolveEEnum(parts[0], parts[1]);
-        if (eEnum != null) {
-          return Type.enumType(eEnum);
-        }
-      }
+    Type qualifiedType = lookupQualifiedType(typeName);
+    if (qualifiedType != null) {
+      return qualifiedType;
     }
 
     // An ambiguous short name (enumeration vs. class, or two enumerations) resolves to nothing:
@@ -183,6 +173,25 @@ public class SymbolTableImpl implements SymbolTable {
     }
 
     return null;
+  }
+
+  /**
+   * Resolves a qualified metamodel type ({@code Metamodel::Class} or {@code Metamodel::Enum}).
+   *
+   * @return the type, or {@code null} if {@code typeName} is not a resolvable qualified name
+   */
+  private Type lookupQualifiedType(String typeName) {
+    String[] parts = typeName.split("::");
+    if (parts.length != 2) {
+      return null;
+    }
+    EClass eClass = wrapper.resolveEClass(parts[0], parts[1]);
+    if (eClass != null) {
+      return Type.metaclassType(eClass);
+    }
+    // Qualified enumeration (Metamodel::Enum), e.g. oclAsType(pal::Color)
+    EEnum eEnum = wrapper.resolveEEnum(parts[0], parts[1]);
+    return eEnum != null ? Type.enumType(eEnum) : null;
   }
 
   @Override

@@ -13,7 +13,6 @@
 
 package tools.vitruv.dsls.vitruvocl.evaluator.value;
 
-import java.math.BigDecimal;
 import java.util.List;
 import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EEnumLiteral;
@@ -144,7 +143,7 @@ public sealed interface OCLElement
 
     @Override
     public double toDoubleValue() {
-      return value;
+      return (double) value;
     }
   }
 
@@ -403,9 +402,15 @@ public sealed interface OCLElement
 
   private static int compareIntToReal(long i, double d) {
     if (Double.isNaN(d) || Double.isInfinite(d) || Math.abs(d) >= 0x1p63) {
-      return Double.compare(i, d);
+      return Double.compare((double) i, d);
     }
-    return BigDecimal.valueOf(i).compareTo(new BigDecimal(d));
+    // |d| < 2^63: truncation toward zero is exact, and so is the remaining fraction, because a
+    // double with a fractional part is below 2^52 in magnitude.
+    long whole = (long) d;
+    if (i != whole) {
+      return Long.compare(i, whole);
+    }
+    return -(int) Math.signum(d - (double) whole); // signum, not compare: -0.0 equals 0
   }
 
   /**
@@ -508,7 +513,7 @@ public sealed interface OCLElement
   static int semanticHash(OCLElement element) {
     return switch (element) {
       case null -> 0;
-      case IntValue(long v) -> Double.hashCode(v);
+      case IntValue(long v) -> Double.hashCode((double) v);
       case FloatValue f -> Double.hashCode(f.toDoubleValue());
       case DoubleValue(double v) -> Double.hashCode(v);
       case BoolValue(boolean v) -> Boolean.hashCode(v);

@@ -203,6 +203,10 @@ class DataTypeEvaluationTest {
             + " => 0",
         "Sequence{9007199254740992, 9007199254740992.0, 9007199254740993}.asSet().size() == 2"
             + " => 0",
+        "1152921504606846976 == 1152921504606846976.0 => 0",
+        "2 < 2.5 and 3 > 2.5 => 0",
+        "-3 < -2.5 and -2 > -2.5 => 0",
+        "0 == -0.0 and not (0 < -0.0) and not (0 > -0.0) => 0",
         // 64-bit wrap-around and parsing limits
         "9223372036854775807 + 1 < 0 => 0",
         // no 32-bit wrap-around any more

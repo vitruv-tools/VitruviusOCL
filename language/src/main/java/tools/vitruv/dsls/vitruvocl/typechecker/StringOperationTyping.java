@@ -56,7 +56,7 @@ final class StringOperationTyping {
       context.error(ctx, "concat argument must be String");
     }
 
-    return record(ctx, Type.STRING, receiverType, argType);
+    return recordResult(ctx, Type.STRING, receiverType, argType);
   }
 
   /**
@@ -78,7 +78,7 @@ final class StringOperationTyping {
       context.error(ctx, "'length' requires String receiver");
       return Type.ERROR;
     }
-    return record(ctx, Type.INTEGER, receiverType);
+    return recordResult(ctx, Type.INTEGER, receiverType);
   }
 
   /**
@@ -119,7 +119,7 @@ final class StringOperationTyping {
       context.error(ctx, "End index must be Integer");
     }
 
-    return record(ctx, Type.STRING, receiverType, startType, endType);
+    return recordResult(ctx, Type.STRING, receiverType, startType, endType);
   }
 
   /**
@@ -179,7 +179,7 @@ final class StringOperationTyping {
       context.error(ctx, "Argument must be String");
     }
 
-    return record(ctx, Type.INTEGER, receiverType, argType);
+    return recordResult(ctx, Type.INTEGER, receiverType, argType);
   }
 
   /**
@@ -213,7 +213,7 @@ final class StringOperationTyping {
       context.error(ctx, "Argument must be String");
     }
 
-    return record(ctx, Type.BOOLEAN, receiverType, argType);
+    return recordResult(ctx, Type.BOOLEAN, receiverType, argType);
   }
 
   /**
@@ -231,7 +231,7 @@ final class StringOperationTyping {
       context.error(ctx, "'toInteger' requires String receiver");
       return Type.ERROR;
     }
-    return record(ctx, Type.INTEGER, receiverType);
+    return recordResult(ctx, Type.INTEGER, receiverType);
   }
 
   /**
@@ -249,7 +249,7 @@ final class StringOperationTyping {
       context.error(ctx, "'toReal' requires String receiver");
       return Type.ERROR;
     }
-    return record(ctx, Type.DOUBLE, receiverType);
+    return recordResult(ctx, Type.DOUBLE, receiverType);
   }
 
   /**
@@ -295,7 +295,7 @@ final class StringOperationTyping {
     if (!isString(argType)) {
       context.error(ctx, "matches() pattern argument must be String, got " + argType);
     }
-    return record(ctx, Type.BOOLEAN, receiverType, argType);
+    return recordResult(ctx, Type.BOOLEAN, receiverType, argType);
   }
 
   /**
@@ -356,7 +356,7 @@ final class StringOperationTyping {
       return Type.ERROR;
     }
 
-    return record(ctx, Type.STRING, receiverType);
+    return recordResult(ctx, Type.STRING, receiverType);
   }
 
   /** Helper for substituteAll / substituteFirst — identical type rules. */
@@ -381,7 +381,7 @@ final class StringOperationTyping {
     if (!isString(replacementType)) {
       context.error(ctx, opName + "() replacement must be String, got " + replacementType);
     }
-    return record(ctx, Type.STRING, receiverType, patternType, replacementType);
+    return recordResult(ctx, Type.STRING, receiverType, patternType, replacementType);
   }
 
   /** Whether {@code type} is a single String: bare, {@code ¡String!} or {@code ¿String?}. */
@@ -402,7 +402,7 @@ final class StringOperationTyping {
    * @param operands the types of the receiver and the arguments
    * @return {@code result}, or {@code ¿result?} if an operand is optional
    */
-  private Type record(ParserRuleContext ctx, Type result, Type... operands) {
+  private Type recordResult(ParserRuleContext ctx, Type result, Type... operands) {
     Type type = result;
     for (Type operand : operands) {
       if (operand.isOptional()) {

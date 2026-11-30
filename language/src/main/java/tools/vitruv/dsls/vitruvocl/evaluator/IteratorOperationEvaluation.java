@@ -173,23 +173,41 @@ final class IteratorOperationEvaluation {
 
     LazyOperations.HashedBuffer reached = LazyOperations.newSemanticBuffer();
     List<OCLElement> results = new ArrayList<>();
-    java.util.Deque<Iterator<OCLElement>> pending = new java.util.ArrayDeque<>();
-    int limit = closureLimit();
+    java.util.function.Function<OCLElement, Iterator<OCLElement>> successors =
+        element ->
+            evalInScopeMaterialized(
+                    iterScope, iterSymbol, iterVarType, element, () -> context.evaluate(ctx.body))
+                .getElements()
+                .iterator();
     for (OCLElement source : receiver.getElements()) {
-      if (reached.contains(source)) {
-        continue; // already reached from an earlier source: its successors are already there
+      // a source reached from an earlier one already has its successors in the result
+      if (!reached.contains(source) && !reachFrom(ctx, source, successors, reached, results)) {
+        return Value.empty(resultType);
       }
-      pending.push(
-          evalInScopeMaterialized(
-                  iterScope, iterSymbol, iterVarType, source, () -> context.evaluate(ctx.body))
-              .getElements()
-              .iterator());
-      while (!pending.isEmpty()) {
-        Iterator<OCLElement> next = pending.peek();
-        if (!next.hasNext()) {
-          pending.pop();
-          continue;
-        }
+    }
+    return Value.of(results, resultType);
+  }
+
+  /**
+   * Walks depth-first from {@code source}, adding every newly reached element to {@code reached}
+   * and {@code results}.
+   *
+   * @return {@code false} if the walk exceeded {@link #closureLimit()} (an error is reported)
+   */
+  private boolean reachFrom(
+      VitruvOCLParser.ClosureOpContext ctx,
+      OCLElement source,
+      java.util.function.Function<OCLElement, Iterator<OCLElement>> successors,
+      LazyOperations.HashedBuffer reached,
+      List<OCLElement> results) {
+    int limit = closureLimit();
+    java.util.Deque<Iterator<OCLElement>> pending = new java.util.ArrayDeque<>();
+    pending.push(successors.apply(source));
+    while (!pending.isEmpty()) {
+      Iterator<OCLElement> next = pending.peek();
+      if (!next.hasNext()) {
+        pending.pop();
+      } else {
         OCLElement element = next.next();
         if (!reached.contains(element)) {
           reached.add(element);
@@ -202,17 +220,13 @@ final class IteratorOperationEvaluation {
                     + " elements — does its body keep producing new values (e.g. 'x + 1')?"
                     + " The limit is the system property "
                     + CLOSURE_LIMIT_PROPERTY);
-            return Value.empty(resultType);
+            return false;
           }
-          pending.push(
-              evalInScopeMaterialized(
-                      iterScope, iterSymbol, iterVarType, element, () -> context.evaluate(ctx.body))
-                  .getElements()
-                  .iterator());
+          pending.push(successors.apply(element));
         }
       }
     }
-    return Value.of(results, resultType);
+    return true;
   }
 
   /** System property: the most elements one {@code closure()} may reach (default 1000000). */

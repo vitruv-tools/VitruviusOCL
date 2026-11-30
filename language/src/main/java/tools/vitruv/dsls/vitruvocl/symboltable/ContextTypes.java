@@ -64,19 +64,9 @@ public final class ContextTypes {
               ? entry.metamodel.getText() + "::" + entry.className.getText()
               : entry.contextName.getText();
       Type type = symbolTable.lookupType(name);
-      if (type == null || type == Type.ERROR) {
-        String ambiguity = symbolTable.ambiguityOf(name);
-        problems.add(
-            new Problem(
-                entry.getStart(),
-                ambiguity != null ? ambiguity : "Unknown context type '" + name + "'"));
-      } else if (!type.isMetaclassType() || type.getEClass() == null) {
-        problems.add(
-            new Problem(
-                entry.getStart(),
-                "'" + name + "' cannot be a context type: a context must be a class"));
-      } else if (members.contains(type.getEClass())) {
-        problems.add(new Problem(entry.getStart(), "'" + name + "' is listed twice"));
+      String problem = entryProblem(name, type, symbolTable, members);
+      if (problem != null) {
+        problems.add(new Problem(entry.getStart(), problem));
       } else {
         members.add(type.getEClass());
       }
@@ -92,5 +82,25 @@ public final class ContextTypes {
       return new Resolution(null, problems);
     }
     return new Resolution(Type.metaclassType(UnionClasses.of(members)), List.of());
+  }
+
+  /**
+   * Checks one listed context type.
+   *
+   * @return the problem message, or {@code null} if {@code type} is a class not listed yet
+   */
+  private static String entryProblem(
+      String name, Type type, SymbolTable symbolTable, List<EClass> members) {
+    if (type == null || type == Type.ERROR) {
+      String ambiguity = symbolTable.ambiguityOf(name);
+      return ambiguity != null ? ambiguity : "Unknown context type '" + name + "'";
+    }
+    if (!type.isMetaclassType() || type.getEClass() == null) {
+      return "'" + name + "' cannot be a context type: a context must be a class";
+    }
+    if (members.contains(type.getEClass())) {
+      return "'" + name + "' is listed twice";
+    }
+    return null;
   }
 }

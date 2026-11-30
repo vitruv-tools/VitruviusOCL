@@ -67,15 +67,13 @@ final class NavigationEvaluation {
     Value currentValue = receiver;
     for (int i = 0; i < navChain.size(); i++) {
       VitruvOCLParser.NavigationChainCSContext nav = navChain.get(i);
-      if (nav.AT_PRE() != null) {
-        continue;
-      }
+      // an '@pre' step is consumed by the step before it
       if (nav.metaNavigationCS() != null) {
         currentValue = shorthand(nav, nav.metaNavigationCS(), currentValue);
-        continue;
+      } else if (nav.AT_PRE() == null) {
+        boolean nextIsAtPre = i + 1 < navChain.size() && navChain.get(i + 1).AT_PRE() != null;
+        currentValue = target(nav.navigationTargetCS(), currentValue, nextIsAtPre);
       }
-      boolean nextIsAtPre = i + 1 < navChain.size() && navChain.get(i + 1).AT_PRE() != null;
-      currentValue = target(nav.navigationTargetCS(), currentValue, nextIsAtPre);
     }
     return currentValue;
   }

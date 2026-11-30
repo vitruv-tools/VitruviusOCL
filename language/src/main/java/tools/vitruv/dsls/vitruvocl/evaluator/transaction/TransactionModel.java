@@ -195,18 +195,16 @@ public final class TransactionModel {
    */
   public Optional<Containment> getPreStateContainment(EObject obj) {
     for (EChange<EObject> c : changes) {
-      if (c instanceof RemoveRootEObject<?> re && (Object) re.getOldValue() == obj
-          || c instanceof InsertRootEObject<?> ie && (Object) ie.getNewValue() == obj) {
+      if (isRootChangeOf(c, obj)) {
         return Optional.empty();
       }
-      if (c instanceof FeatureEChange<?, ?> fc
-          && fc.getAffectedFeature() instanceof EReference reference
-          && reference.isContainment()) {
-        if (c instanceof SubtractiveEChange<?, ?> removal
-            && (Object) removal.getOldValue() == obj) {
-          return Optional.of(new Containment((EObject) fc.getAffectedElement(), reference));
+      if (c instanceof FeatureEChange<?, ?> fc && isContainmentChange(fc)) {
+        if (c instanceof SubtractiveEChange<?, ?> removal && removal.getOldValue() == obj) {
+          return Optional.of(
+              new Containment(
+                  (EObject) fc.getAffectedElement(), (EReference) fc.getAffectedFeature()));
         }
-        if (c instanceof AdditiveEChange<?, ?> addition && (Object) addition.getNewValue() == obj) {
+        if (c instanceof AdditiveEChange<?, ?> addition && addition.getNewValue() == obj) {
           return Optional.empty();
         }
       }
@@ -215,5 +213,15 @@ public final class TransactionModel {
     return container == null
         ? Optional.empty()
         : Optional.of(new Containment(container, obj.eContainmentFeature()));
+  }
+
+  private static boolean isRootChangeOf(EChange<EObject> c, EObject obj) {
+    return c instanceof RemoveRootEObject<?> re && re.getOldValue() == obj
+        || c instanceof InsertRootEObject<?> ie && ie.getNewValue() == obj;
+  }
+
+  private static boolean isContainmentChange(FeatureEChange<?, ?> change) {
+    return change.getAffectedFeature() instanceof EReference reference
+        && reference.isContainment();
   }
 }

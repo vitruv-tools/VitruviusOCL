@@ -17,7 +17,6 @@ import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.antlr.v4.runtime.tree.ParseTree;
-import org.antlr.v4.runtime.tree.ParseTreeProperty;
 import org.antlr.v4.runtime.tree.TerminalNode;
 import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EClassifier;
@@ -713,7 +712,6 @@ public class CompletionProvider {
       return List.of();
     }
 
-    ParseTreeProperty<Type> nodeTypes = analysis.getNodeTypes();
     ParseTree node =
         NodeFinder.findAt(analysis.getTree(), beforeDot.getLine(), beforeDot.getCharacter());
     // after the closing '#' of a shorthand (#33) the whole step counts, not its mirror inside
@@ -723,37 +721,36 @@ public class CompletionProvider {
       node = meta.getParent();
     }
 
-    while (node != null) {
-      Type type = nodeTypes.get(node);
-      if (type != null) {
-        // eGet(f) results (#31): cast first, only cast-free operations otherwise
-        if (type.isUnknownValued()) {
-          return MirrorCompletions.unknownValueItems(collectionOpItems());
-        }
-        // Mirrors (#31): meta-level operations, element-wise for collections of mirrors
-        if (MirrorCompletions.isMirrorValued(type)) {
-          List<CompletionItem> items = MirrorCompletions.mirrorOperationItems();
-          if (type.isCollection()) {
-            items.addAll(collectionOpItems());
-          }
-          return items;
-        }
-        if (type.isCollection()) {
-          List<CompletionItem> items = collectionOpItems();
-          if (type.getElementType().isMetaclassType()) {
-            items.add(MirrorCompletions.introspectItem());
-          }
-          return items;
-        }
-        // Singleton metaclass type — offer its structural features.
-        if (type.isMetaclassType() && type.getEClass() != null) {
-          return featuresFor(type.getEClass());
-        }
-        break;
-      }
-      node = node.getParent();
-    }
+    // only the type of the nearest annotated node counts
+    Type type = NodeFinder.firstAnnotatedType(node, analysis.getNodeTypes());
+    return type == null ? List.of() : completionsFor(type);
+  }
 
+  /** The completions after a {@code .} that follows an expression of type {@code type}. */
+  private List<CompletionItem> completionsFor(Type type) {
+    // eGet(f) results (#31): cast first, only cast-free operations otherwise
+    if (type.isUnknownValued()) {
+      return MirrorCompletions.unknownValueItems(collectionOpItems());
+    }
+    // Mirrors (#31): meta-level operations, element-wise for collections of mirrors
+    if (MirrorCompletions.isMirrorValued(type)) {
+      List<CompletionItem> items = MirrorCompletions.mirrorOperationItems();
+      if (type.isCollection()) {
+        items.addAll(collectionOpItems());
+      }
+      return items;
+    }
+    if (type.isCollection()) {
+      List<CompletionItem> items = collectionOpItems();
+      if (type.getElementType().isMetaclassType()) {
+        items.add(MirrorCompletions.introspectItem());
+      }
+      return items;
+    }
+    // Singleton metaclass type — offer its structural features.
+    if (type.isMetaclassType() && type.getEClass() != null) {
+      return featuresFor(type.getEClass());
+    }
     return List.of();
   }
 

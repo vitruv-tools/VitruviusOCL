@@ -228,15 +228,13 @@ public final class ReadSetAnalyzer {
     Type current = receiver;
     for (VitruvOCLParser.NavigationChainCSContext nav : chain) {
       if (nav.AT_PRE() != null) {
-        usesPre = true;
-        continue; // '@pre' does not change the type of the step it follows
-      }
-      if (nav.metaNavigationCS() != null) {
+        usesPre = true; // '@pre' does not change the type of the step it follows
+      } else if (nav.metaNavigationCS() != null) {
         current = walkShorthand(nav, nav.metaNavigationCS());
-        continue;
+      } else {
+        target(current, nav.navigationTargetCS(), nav, chainType);
+        current = spineType(nav, 4);
       }
-      target(current, nav.navigationTargetCS(), nav, chainType);
-      current = spineType(nav, 4);
     }
   }
 

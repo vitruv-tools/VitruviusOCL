@@ -39,18 +39,21 @@ final class MirrorDocs {
           + " side-effect-free `EObject` operations; model properties are not accessible on it.";
 
   private static final String EGET_CAST =
-      "The type of the result depends on the feature `f` (an `EAttribute` yields data values, an"
-          + " `EReference` model elements) and is therefore only known at runtime. Before any"
-          + " type-dependent use you must state the expected type with `oclAsType(T)`:\n\n"
-          + "```ocl\n"
-          + "m.eGet(f).oclAsType(String)\n"
-          + "m.eGet(f).oclAsType(family::Member).firstName\n"
-          + "m.eGet(f).oclAsType(ecore::EObject).introspect()\n"
-          + "m.eGet(f).oclAsType(Color)\n"
-          + "```\n\n"
-          + "The cast is checked: values of another type are dropped. An enum value is no"
-          + " `String`; cast the values of an enum attribute to their enumeration, e.g."
-          + " `oclAsType(Color)` or `oclAsType(pkg::Color)`.";
+      """
+      The type of the result depends on the feature `f` (an `EAttribute` yields data values, an \
+      `EReference` model elements) and is therefore only known at runtime. Before any \
+      type-dependent use you must state the expected type with `oclAsType(T)`:
+
+      ```ocl
+      m.eGet(f).oclAsType(String)
+      m.eGet(f).oclAsType(family::Member).firstName
+      m.eGet(f).oclAsType(ecore::EObject).introspect()
+      m.eGet(f).oclAsType(Color)
+      ```
+
+      The cast is checked: values of another type are dropped. An enum value is no \
+      `String`; cast the values of an enum attribute to their enumeration, e.g. \
+      `oclAsType(Color)` or `oclAsType(pkg::Color)`.""";
 
   /** The token of the shorthand {@code #…#} (#33); hovering either {@code #} shows its doc. */
   static final String SHORTHAND = "#";
@@ -69,15 +72,18 @@ final class MirrorDocs {
         ClassOperations.TYPE,
         new OperationDoc(
             "x.oclType() → the type of x",
-            "As in plain OCL, the type of the value:\n\n"
-                + "- an object: its (runtime) class, an `ecore::EClass`\n"
-                + "- an enum value: its `ecore::EEnum`\n"
-                + "- a data value: its Ecore data type (`EString`, `EInt`, `EDouble`, `EFloat`,"
-                + " `EBoolean`)\n"
-                + "- a collection: the distinct types of its elements\n\n"
-                + "The result is an ordinary Ecore object: its properties are available"
-                + " (`self.oclType().ePackage`), the reflective operations only on the meta-level,"
-                + " e.g. `self.#eClass().ePackage#`.",
+            """
+            As in plain OCL, the type of the value:
+
+            - an object: its (runtime) class, an `ecore::EClass`
+            - an enum value: its `ecore::EEnum`
+            - a data value: its Ecore data type (`EString`, `EInt`, `EDouble`, `EFloat`, \
+            `EBoolean`)
+            - a collection: the distinct types of its elements
+
+            The result is an ordinary Ecore object: its properties are available \
+            (`self.oclType().ePackage`), the reflective operations only on the meta-level, \
+            e.g. `self.#eClass().ePackage#`.""",
             "`ecore::EClass`, `ecore::EEnum` or `ecore::EDataType`; a set for a collection",
             List.of()));
     for (ClassOperations.ClassOperation op : ClassOperations.all()) {
@@ -150,20 +156,21 @@ final class MirrorDocs {
   }
 
   private static OperationDoc operationDoc(MirrorOperation op) {
-    String description = "Meta-level operation on a mirror: " + op.description() + ".";
+    StringBuilder description =
+        new StringBuilder("Meta-level operation on a mirror: ").append(op.description()).append('.');
     if (op.resultType().isUnknownValued()) {
-      description += "\n\n" + EGET_CAST;
+      description.append("\n\n").append(EGET_CAST);
     }
     for (MirrorOperation.Refinement refinement : op.refinements()) {
-      description +=
-          "\n\n**More precise without cast:** if `"
-              + op.parameters().get(refinement.parameterIndex()).name()
-              + "` is statically `"
-              + refinement.argumentType().getTypeName()
-              + "`, the result is `"
-              + refinement.resultType().getTypeName()
-              + "` and can be used without cast (e.g. `m.eGet(r).eClass()` for `r` in"
-              + " `m.eClass().eAllReferences`).";
+      description
+          .append("\n\n**More precise without cast:** if `")
+          .append(op.parameters().get(refinement.parameterIndex()).name())
+          .append("` is statically `")
+          .append(refinement.argumentType().getTypeName())
+          .append("`, the result is `")
+          .append(refinement.resultType().getTypeName())
+          .append("` and can be used without cast (e.g. `m.eGet(r).eClass()` for `r` in")
+          .append(" `m.eClass().eAllReferences`).");
     }
     List<ParamDoc> params =
         op.parameters().stream()
@@ -171,7 +178,7 @@ final class MirrorDocs {
             .toList();
     return new OperationDoc(
         "Mirror(T)." + op.signature() + " → " + op.resultType().getTypeName(),
-        description,
+        description.toString(),
         "`" + op.resultType().getTypeName() + "`; mirrors are mapped element-wise",
         params);
   }

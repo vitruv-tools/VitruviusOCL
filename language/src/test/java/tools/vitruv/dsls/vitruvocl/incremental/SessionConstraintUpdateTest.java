@@ -165,7 +165,8 @@ class SessionConstraintUpdateTest {
     try (IncrementalSession session =
         new IncrementalSession(
             List.of(VALUE), fx.model().wrapper(), IncrementalConfig.of(IncrementalLevel.READ_SET))) {
-      assertThrows(IllegalStateException.class, () -> session.updateConstraints(List.of(LABEL)));
+      List<String> constraints = List.of(LABEL);
+      assertThrows(IllegalStateException.class, () -> session.updateConstraints(constraints));
     }
   }
 }

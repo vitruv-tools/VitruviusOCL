@@ -141,13 +141,14 @@ class MetaLevelTokensTest {
 
     assertThat(MetaLevelTokens.LEGEND.getTokenTypes()).containsExactly(MetaLevelTokens.META_LEVEL);
     assertThat(MetaLevelTokens.LEGEND.getTokenModifiers()).containsExactly(MetaLevelTokens.FRAME);
+    String metaFrame = "\"" + MetaLevelTokens.META_LEVEL + "." + MetaLevelTokens.FRAME + "\"";
     assertThat(manifest)
         .contains("\"semanticTokenModifiers\"", "\"id\": \"" + MetaLevelTokens.FRAME + "\"")
-        .contains("\"" + MetaLevelTokens.META_LEVEL + "." + MetaLevelTokens.FRAME + "\"");
-    assertThat(theme).contains("\"" + MetaLevelTokens.META_LEVEL + "." + MetaLevelTokens.FRAME + "\"");
-    assertThat(manifest)
-        .contains("\"semanticTokenTypes\"", "\"id\": \"" + MetaLevelTokens.META_LEVEL + "\"");
-    assertThat(manifest).contains("\"semanticTokenScopes\"");
-    assertThat(theme).contains("\"semanticTokenColors\"", "\"" + MetaLevelTokens.META_LEVEL + "\"");
+        .contains(metaFrame)
+        .contains("\"semanticTokenTypes\"", "\"id\": \"" + MetaLevelTokens.META_LEVEL + "\"")
+        .contains("\"semanticTokenScopes\"");
+    assertThat(theme)
+        .contains(metaFrame)
+        .contains("\"semanticTokenColors\"", "\"" + MetaLevelTokens.META_LEVEL + "\"");
   }
 }
