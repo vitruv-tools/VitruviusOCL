@@ -50,7 +50,7 @@ class IterationRebindingTest {
   }
 
   private static int intOf(Value value) {
-    return ((OCLElement.IntValue) value.getElements().get(0)).value();
+    return Math.toIntExact(((OCLElement.IntValue) value.getElements().get(0)).value());
   }
 
   @Test

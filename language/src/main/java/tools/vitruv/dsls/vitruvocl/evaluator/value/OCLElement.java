@@ -39,7 +39,8 @@ public sealed interface OCLElement
         OCLElement.EnumValue,
         OCLElement.NestedCollection,
         OCLElement.MetaclassValue,
-        OCLElement.CastedMetaclassValue {
+        OCLElement.CastedMetaclassValue,
+        OCLElement.MirrorValue {
 
   /** Returns the EClass for metamodel elements, null for primitives. */
   default EClass getEClass() {
@@ -58,10 +59,19 @@ public sealed interface OCLElement
   }
 
   /**
-   * Try to get int value; returns {@code null} if not an {@link IntValue}. Avoids instanceof checks
-   * in calling code.
+   * Try to get the value of an {@link IntValue} as a Java {@code int}; returns {@code null} if this
+   * is not an {@link IntValue} or its value does not fit an {@code int}. For positions and counts
+   * (indices, bounds); arithmetic and type tests use {@link #tryGetLong()}.
    */
   default Integer tryGetInt() {
+    return null;
+  }
+
+  /**
+   * Try to get the integer value; returns {@code null} if not an {@link IntValue}. Avoids
+   * instanceof checks in calling code.
+   */
+  default Long tryGetLong() {
     return null;
   }
 
@@ -111,8 +121,11 @@ public sealed interface OCLElement
 
   // ==================== Concrete value types ====================
 
-  /** Integer value element. Example: {@code 42} in {@code Set{42}}. */
-  record IntValue(int value) implements OCLElement {
+  /**
+   * Integer value element, 64 bits wide (EMF {@code EInt}, {@code ELong}, {@code EShort}, {@code
+   * EByte} and {@code EBigInteger} values within range). Example: {@code 42} in {@code Set{42}}.
+   */
+  record IntValue(long value) implements OCLElement {
     @Override
     public String toString() {
       return String.valueOf(value);
@@ -120,12 +133,17 @@ public sealed interface OCLElement
 
     @Override
     public Integer tryGetInt() {
+      return value >= Integer.MIN_VALUE && value <= Integer.MAX_VALUE ? (int) value : null;
+    }
+
+    @Override
+    public Long tryGetLong() {
       return value;
     }
 
     @Override
     public double toDoubleValue() {
-      return value;
+      return (double) value;
     }
   }
 
@@ -312,6 +330,28 @@ public sealed interface OCLElement
     }
   }
 
+  /**
+   * A mirror (#31, #32): a read-only view of a model element on the Ecore meta-level, created by
+   * {@code o.introspect()} and left again with {@code m.element()}.
+   *
+   * <p>A mirror lives on a different level than the element it mirrors: it is no model instance
+   * ({@link #tryGetInstance()} and {@link #getEClass()} stay {@code null}, so property navigation,
+   * {@code oclIsKindOf} and {@code oclAsType} do not treat it as the element) and it never equals
+   * a {@link MetaclassValue}. Two mirrors are equal iff they mirror the same element.
+   *
+   * @param mirrored the mirrored model element
+   */
+  record MirrorValue(EObject mirrored) implements OCLElement {
+    @Override
+    public String toString() {
+      return "Mirror("
+          + mirrored.eClass().getName()
+          + "@"
+          + System.identityHashCode(mirrored)
+          + ")";
+    }
+  }
+
   // ==================== Static helpers ====================
 
   /**
@@ -339,6 +379,38 @@ public sealed interface OCLElement
       case CastedMetaclassValue casted -> casted.instance();
       default -> null;
     };
+  }
+
+  /**
+   * Compares two numbers exactly: Integers are 64 bits wide, so beyond 2^53 a comparison through
+   * {@code double} would make distinct Integers equal to the same Real and break transitivity (and
+   * with it deduplication and sorting). A Real that is NaN, infinite or outside the {@code long}
+   * range compares by its double value.
+   */
+  private static int compareNumbers(OCLElement a, OCLElement b) {
+    if (a instanceof IntValue(long ia) && b instanceof IntValue(long ib)) {
+      return Long.compare(ia, ib);
+    }
+    if (a instanceof IntValue(long ia)) {
+      return compareIntToReal(ia, b.toDoubleValue());
+    }
+    if (b instanceof IntValue(long ib)) {
+      return -compareIntToReal(ib, a.toDoubleValue());
+    }
+    return Double.compare(a.toDoubleValue(), b.toDoubleValue());
+  }
+
+  private static int compareIntToReal(long i, double d) {
+    if (Double.isNaN(d) || Double.isInfinite(d) || Math.abs(d) >= 0x1p63) {
+      return Double.compare((double) i, d);
+    }
+    // |d| < 2^63: truncation toward zero is exact, and so is the remaining fraction, because a
+    // double with a fractional part is below 2^52 in magnitude.
+    long whole = (long) d;
+    if (i != whole) {
+      return Long.compare(i, whole);
+    }
+    return -(int) Math.signum(d - (double) whole); // signum, not compare: -0.0 equals 0
   }
 
   /**
@@ -378,7 +450,7 @@ public sealed interface OCLElement
 
     // ── Numeric cross-type equality ──────────────────────────────────────────
     if (isNumeric(a) && isNumeric(b)) {
-      return Double.compare(a.toDoubleValue(), b.toDoubleValue()) == 0;
+      return compareNumbers(a, b) == 0;
     }
 
     // ── Typed comparisons ────────────────────────────────────────────────────
@@ -393,6 +465,9 @@ public sealed interface OCLElement
     }
     if (a instanceof NestedCollection(Value na) && b instanceof NestedCollection(Value nb)) {
       return Value.semanticEquals(na, nb);
+    }
+    if (a instanceof MirrorValue(EObject ma) && b instanceof MirrorValue(EObject mb)) {
+      return ma.equals(mb);
     }
     EObject instanceA = instanceOf(a);
     EObject instanceB = instanceOf(b);
@@ -426,11 +501,11 @@ public sealed interface OCLElement
    * linear scan.
    *
    * <p>Numbers hash by their {@code double} value (cross-type numeric equality; a float by its
-   * decimal value), strings and enum
+   * decimal value; an Integer equal to a Real converts to exactly that double), strings and enum
    * literals by their (literal) name (enum/string equality by name), metaclass values by their
-   * instance. Nested collections hash by size plus the order-independent sum of their element
-   * hashes: semantically equal collections hold pairwise equal elements (after normalization), so
-   * they hash alike regardless of order.
+   * instance, mirrors by the mirrored instance. Nested collections hash by size plus the
+   * order-independent sum of their element hashes: semantically equal collections hold pairwise
+   * equal elements (after normalization), so they hash alike regardless of order.
    *
    * @param element the element, may be {@code null}
    * @return the semantic hash
@@ -438,7 +513,7 @@ public sealed interface OCLElement
   static int semanticHash(OCLElement element) {
     return switch (element) {
       case null -> 0;
-      case IntValue(int v) -> Double.hashCode(v);
+      case IntValue(long v) -> Double.hashCode((double) v);
       case FloatValue f -> Double.hashCode(f.toDoubleValue());
       case DoubleValue(double v) -> Double.hashCode(v);
       case BoolValue(boolean v) -> Boolean.hashCode(v);
@@ -447,6 +522,7 @@ public sealed interface OCLElement
       case ObjectRef(String oid) -> oid.hashCode();
       case MetaclassValue(EObject instance) -> instance.hashCode();
       case CastedMetaclassValue casted -> casted.instance().hashCode();
+      case MirrorValue(EObject mirrored) -> 31 * mirrored.hashCode() + 1;
       case NestedCollection(Value nested) -> nestedHash(nested);
     };
   }
@@ -465,7 +541,7 @@ public sealed interface OCLElement
    * and for relational operators ({@code <}, {@code <=}, {@code >}, {@code >=}).
    *
    * <p>Ordering: Integers/Floats/Doubles (by numeric value) &lt; Booleans &lt; Strings &lt; Enums
-   * &lt; ObjectRefs &lt; MetaclassValues &lt; NestedCollections.
+   * &lt; ObjectRefs &lt; MetaclassValues &lt; MirrorValues &lt; NestedCollections.
    *
    * @param a first element
    * @param b second element
@@ -485,17 +561,11 @@ public sealed interface OCLElement
 
     int typeA = getTypeOrder(a);
     int typeB = getTypeOrder(b);
-    if (typeA != typeB) {
-      // Cross-numeric comparison: promote both to double
-      if (isNumeric(a) && isNumeric(b)) {
-        return Double.compare(a.toDoubleValue(), b.toDoubleValue());
-      }
-      return Integer.compare(typeA, typeB);
-    }
-
-    // Same type bucket
     if (isNumeric(a) && isNumeric(b)) {
-      return Double.compare(a.toDoubleValue(), b.toDoubleValue());
+      return compareNumbers(a, b);
+    }
+    if (typeA != typeB) {
+      return Integer.compare(typeA, typeB);
     }
     if (a instanceof BoolValue(boolean ba) && b instanceof BoolValue(boolean bb)) {
       return Boolean.compare(ba, bb);
@@ -513,6 +583,9 @@ public sealed interface OCLElement
     }
     if (a instanceof NestedCollection(Value na) && b instanceof NestedCollection(Value nb)) {
       return Value.compare(na, nb);
+    }
+    if (a instanceof MirrorValue(EObject ma) && b instanceof MirrorValue(EObject mb)) {
+      return InstanceOrder.compare(ma, mb);
     }
     EObject instanceA = instanceOf(a);
     EObject instanceB = instanceOf(b);
@@ -574,10 +647,13 @@ public sealed interface OCLElement
     if (elem instanceof MetaclassValue || elem instanceof CastedMetaclassValue) {
       return 5;
     }
-    if (elem instanceof NestedCollection) {
+    if (elem instanceof MirrorValue) {
       return 6;
     }
-    return 7;
+    if (elem instanceof NestedCollection) {
+      return 7;
+    }
+    return 8;
   }
 
   /**

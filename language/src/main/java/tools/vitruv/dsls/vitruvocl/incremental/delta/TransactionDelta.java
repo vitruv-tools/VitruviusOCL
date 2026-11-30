@@ -215,6 +215,59 @@ public final class TransactionDelta {
     return false;
   }
 
+  /**
+   * Whether a containment change involves an object conforming to one of {@code types}: as parent
+   * (its contents changed) or as child (its container changed) of a change of a containment
+   * reference, or as object inserted into or removed from the roots of a resource.
+   */
+  public boolean touchesContainmentOf(Set<EClass> types) {
+    if (types.isEmpty()) {
+      return false;
+    }
+    for (ModelEvent event : events) {
+      boolean containmentChange =
+          event.containment()
+              || event.kind() == ModelEvent.Kind.INSERT_ROOT
+              || event.kind() == ModelEvent.Kind.REMOVE_ROOT;
+      if (containmentChange
+          && (conformsToAny(event.object(), types)
+              || conformsToAny(event.oldValue(), types)
+              || conformsToAny(event.newValue(), types))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Whether some feature of an object conforming to one of {@code types} changed. */
+  public boolean touchesAnyFeatureOf(Set<EClass> types) {
+    if (types.isEmpty()) {
+      return false;
+    }
+    for (Set<EClass> runtimeClasses : touchedFeatures.values()) {
+      for (EClass runtime : runtimeClasses) {
+        for (EClass type : types) {
+          if (conforms(runtime, type)) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  private static boolean conformsToAny(Object value, Set<EClass> types) {
+    if (!(value instanceof EObject object)) {
+      return false;
+    }
+    for (EClass type : types) {
+      if (conforms(object.eClass(), type)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /** Whether an object of a class conforming to {@code type} was structurally affected. */
   public boolean affectsExtensionOf(EClass type) {
     for (EClass runtime : structurallyAffectedClasses) {

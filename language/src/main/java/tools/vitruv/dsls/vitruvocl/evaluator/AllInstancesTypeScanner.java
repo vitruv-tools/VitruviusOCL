@@ -18,11 +18,14 @@ import java.util.Collections;
 import java.util.Deque;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.tree.ParseTree;
 import org.antlr.v4.runtime.tree.ParseTreeProperty;
 import org.eclipse.emf.ecore.EClass;
 import tools.vitruv.dsls.vitruvocl.VitruvOCLParser;
+import tools.vitruv.dsls.vitruvocl.model.RegisteredMetamodels;
 import tools.vitruv.dsls.vitruvocl.types.Type;
+import tools.vitruv.dsls.vitruvocl.types.UnionClasses;
 
 /**
  * Static query analysis of the allInstances() computation strategy of Wei &amp; Kolovos (BigMDE
@@ -52,7 +55,8 @@ public final class AllInstancesTypeScanner {
       ParseTree node = pending.pop();
       EClass type = requestedType(node, nodeTypes);
       if (type != null) {
-        types.add(type);
+        // a context list {A, B} (#34) requests the extensions of its members
+        types.addAll(UnionClasses.members(type));
       }
       for (int i = node.getChildCount() - 1; i >= 0; i--) {
         pending.push(node.getChild(i));
@@ -66,8 +70,12 @@ public final class AllInstancesTypeScanner {
       Type contextType = nodeTypes.get(classifierCtx);
       return contextType == null || contextType == Type.ERROR ? null : contextType.getEClass();
     }
-    if (node instanceof VitruvOCLParser.AllInstancesOpContext allInstancesCtx) {
-      return receiverEClass(allInstancesCtx, nodeTypes);
+    if (node instanceof VitruvOCLParser.AllInstancesOpContext
+        || node instanceof VitruvOCLParser.AllDirectInstancesOpContext
+        || node instanceof VitruvOCLParser.AllIndirectInstancesOpContext) {
+      EClass receiver = receiverEClass((ParserRuleContext) node, nodeTypes);
+      // the instances of Ecore classes are metamodel elements, not model instances (#34)
+      return RegisteredMetamodels.isEcoreClass(receiver) ? null : receiver;
     }
     return null;
   }
@@ -80,8 +88,7 @@ public final class AllInstancesTypeScanner {
    * @param nodeTypes the type checker's node types
    * @return the receiver's EClass, or {@code null} if the receiver is not a metaclass type
    */
-  static EClass receiverEClass(
-      VitruvOCLParser.AllInstancesOpContext ctx, ParseTreeProperty<Type> nodeTypes) {
+  static EClass receiverEClass(ParserRuleContext ctx, ParseTreeProperty<Type> nodeTypes) {
     ParseTree nav = ancestor(ctx, 3);
     if (nav == null) {
       return null;

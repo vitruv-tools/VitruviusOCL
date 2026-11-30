@@ -171,7 +171,8 @@ public final class TypeExpressionResolver {
 
     Type resolvedType = symbolTable.lookupType(typeName);
     if (resolvedType == null) {
-      return listener.unresolved(ctx, "Unknown type: " + typeName);
+      String ambiguity = symbolTable.ambiguityOf(typeName);
+      return listener.unresolved(ctx, ambiguity != null ? ambiguity : "Unknown type: " + typeName);
     }
     listener.resolved(ctx, resolvedType);
     return resolvedType;

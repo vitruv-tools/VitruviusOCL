@@ -28,9 +28,22 @@ classifierContextCS
 :
     CONTEXT
     (ID ':')?
-    (metamodel=ID '::' className=ID | contextName=ID)
+    (metamodel=ID '::' className=ID | contextName=ID | contextTypeListCS)
     ('::' operationName=ID '(' operationParamListCS? ')' (':' returnType=typeExpCS)?)?
     invCS* preCS* postCS*
+;
+
+// 'context {A, B} inv: …' (#34): one invariant for unrelated classes; 'self' offers the features
+// that every listed class has with the same type.
+contextTypeListCS
+:
+    '{' types+=contextTypeCS (',' types+=contextTypeCS)+ '}'
+;
+
+contextTypeCS
+:
+    metamodel=ID '::' className=ID
+    | contextName=ID
 ;
 
 // Operation parameters (context Type::operation(name: Type, ...)). There is no method-invocation
@@ -165,13 +178,28 @@ prefixedExpCS
 navigationChainCS
 :
     '.' navigationTargetCS
+    | '.' metaNavigationCS
     | AT_PRE
 ;
 
+// Shorthand for linguistic navigation (#33): 'x.#e1. … .en#' means 'x.introspect().e1. … .en',
+// followed by 'element()' if the chain ends on mirrors. The steps inside are ordinary navigation
+// steps; a nested '#…#' among them parses (as a navigationChainCS) and is rejected by the type
+// checker with a precise message.
+metaNavigationCS
+:
+    open=HASH first=navigationTargetCS steps+=navigationChainCS* close=HASH
+;
+
+HASH: '#';
+
+// operationCall must come before propertyAccess: for 'x.op(arg)' with an operation name that is not
+// a keyword (e.g. the mirror operation 'eGet(f)', #31), ANTLR would otherwise prefer the property
+// 'op' followed by a separate parenthesized expression '(arg)'.
 navigationTargetCS
 :
-    propertyAccess             # propertyNav
-    | operationCall            # operationNav
+    operationCall              # operationNav
+    | propertyAccess           # propertyNav
     | lifecyclePredicateCS     # lifecycleNav
 ;
 
@@ -303,17 +331,18 @@ operationCall
     | opName=ID '(' corrFilter=correspondenceFilterCS ')' # unknownCorrOp
     | unknownOpCS    # unknownOperation
     // Fallback: no-arg operation called with arguments — e.g. allInstances(B), size(x)
-    | op=('allInstances'|'size'|'isEmpty'|'notEmpty'|'first'|'last'|'reverse'
+    | op=('allInstances'|'allDirectInstances'|'allIndirectInstances'
+         |'size'|'isEmpty'|'notEmpty'|'first'|'last'|'reverse'
          |'asSet'|'asBag'|'asSequence'|'asOrderedSet'|'lift'
          |'abs'|'floor'|'ceiling'|'round')
       '(' args+=expCS (',' args+=expCS)* ')'              # noArgOpWithArgs
     // Fallback: ANY operation keyword used without parentheses — e.g. .notEmpty, .select, .concat
     | op=('size'|'isEmpty'|'notEmpty'|'first'|'last'|'reverse'
          |'asSet'|'asBag'|'asSequence'|'asOrderedSet'|'lift'
-         |'abs'|'floor'|'ceiling'|'round'|'allInstances'
+         |'abs'|'floor'|'ceiling'|'round'|'allInstances'|'allDirectInstances'|'allIndirectInstances'
          |'select'|'reject'|'exists'|'forAll'|'collect'|'collectNested'
-         |'one'|'any'|'isUnique'|'sortedBy'|'iterate'
-         |'oclIsKindOf'|'oclIsTypeOf'|'oclAsType'
+         |'one'|'any'|'isUnique'|'sortedBy'|'iterate'|'closure'
+         |'oclIsKindOf'|'oclIsTypeOf'|'oclAsType'|'oclIsIndirectKindOf'
          |'includes'|'excludes'|'includesAll'|'excludesAll'
          |'including'|'excluding'|'union'|'intersection'|'symmetricDifference'
          |'indexOf'|'at'|'append'|'prepend'|'insertAt'|'subSequence'
@@ -372,6 +401,8 @@ collectionOpCS
     | 'last' '(' ')'                                                       # lastOp
     | 'reverse' '(' ')'                                                    # reverseOp
     | 'allInstances' '(' ')'                                               # allInstancesOp
+    | 'allDirectInstances' '(' ')'                                         # allDirectInstancesOp
+    | 'allIndirectInstances' '(' ')'                                       # allIndirectInstancesOp
     | 'asSet' '(' ')'                                                      # asSetOp
     | 'asBag' '(' ')'                                                      # asBagOp
     | 'asSequence' '(' ')'                                                 # asSequenceOp
@@ -397,9 +428,10 @@ iteratorOpCS
     | 'isUnique' '(' iteratorVars=iteratorVarList '|' body=expCS ')'                # isUniqueOp
     | 'sortedBy' '(' iteratorVars=iteratorVarList '|' body=expCS ')'                # sortedByOp
     | 'collectNested' '(' iteratorVars=iteratorVarList '|' body=expCS ')'           # collectNestedOp
+    | 'closure' '(' iteratorVars=iteratorVarList '|' body=expCS ')'                 # closureOp
     | 'iterate' '(' iterateVarSpec '|' body=expCS ')'                               # iterateOp
     // Fallback: iterator keyword used without '| body' — caught for better error reporting
-    | op=('select'|'reject'|'exists'|'forAll'|'collect'|'one'|'any'|'isUnique'|'sortedBy'|'collectNested') '(' iteratorVars=iteratorVarList ')'  # iteratorMissingBody
+    | op=('select'|'reject'|'exists'|'forAll'|'collect'|'one'|'any'|'isUnique'|'sortedBy'|'collectNested'|'closure') '(' iteratorVars=iteratorVarList ')'  # iteratorMissingBody
 ;
 
 // iterate(elem; acc : Type = initExpr | body)
@@ -464,6 +496,7 @@ stringOpCS
 typeOpCS
 :
     'oclIsKindOf' '(' type=typeExpCS ')'    # oclIsKindOfOp
+    | 'oclIsIndirectKindOf' '(' type=typeExpCS ')'  # oclIsIndirectKindOfOp
     | 'oclIsTypeOf' '(' type=typeExpCS ')'  # oclIsTypeOfOp
     | 'oclAsType' '(' type=typeExpCS ')'    # oclAsTypeOp
 ;

@@ -77,7 +77,7 @@ class LazyOperationsTest {
   }
 
   private static int intOf(OCLElement e) {
-    return ((OCLElement.IntValue) e).value();
+    return Math.toIntExact(((OCLElement.IntValue) e).value());
   }
 
   private static List<Integer> drain(OCLElementSource source) {

@@ -251,6 +251,23 @@ public final class OclOperationDocs {
             param("key", "Comparable", "Expression whose value determines the sort order")));
 
     m.put(
+        "closure",
+        op(
+            T_COLLECTION
+                + ".closure("
+                + PARAM_ITERATOR
+                + ": T | body: T | Collection<T>) → OrderedSet<T> | Set<T>",
+            "Returns every element reachable from the source by applying `body` transitively —"
+                + " e.g. `self.closure(c | c.eSuperTypes)` or `self.closure(i | i.next)`. Each"
+                + " element is reached once (cycles are safe); a source element belongs to the"
+                + " result only if `body` reaches it again. The body must yield elements of the"
+                + " source's element type.",
+            "An `OrderedSet<T>` in depth-first pre-order for ordered, singleton and optional"
+                + " receivers, a `Set<T>` otherwise",
+            param(PARAM_ITERATOR, "T", "The loop variable"),
+            param("body", "T | Collection<T>", "The next elements to follow from the variable")));
+
+    m.put(
         "collectNested",
         op(
             T_COLLECTION
@@ -619,6 +636,15 @@ public final class OclOperationDocs {
             param("type", T_OCL_TYPE, "The metaclass to test against (e.g. `JavaMM::Class`)")));
 
     m.put(
+        "oclIsIndirectKindOf",
+        op(
+            "OclAny.oclIsIndirectKindOf(type: " + T_OCL_TYPE + ") → " + T_BOOLEAN,
+            "Tests whether the object is an instance of a proper subtype of `type` — a kind of"
+                + " `type`, but not exactly of type `type` (`oclIsKindOf` and not `oclIsTypeOf`).",
+            "`true` if `self` is an instance of a proper subtype of `type`",
+            param("type", T_OCL_TYPE, "The metaclass to test against (e.g. `JavaMM::Class`)")));
+
+    m.put(
         "oclIsTypeOf",
         op(
             "OclAny.oclIsTypeOf(type: " + T_OCL_TYPE + ") → " + T_BOOLEAN,
@@ -630,11 +656,17 @@ public final class OclOperationDocs {
     m.put(
         "oclAsType",
         op(
-            "OclAny.oclAsType(type: " + T_OCL_TYPE + ") → ¡T!",
-            "Downcasts `self` to `type`, returning a singleton ¡T!. "
-                + "In OCL# everything is a collection, so the result is always a singleton "
-                + "with one element. Use `oclIsKindOf` to guard before casting.",
-            "A singleton ¡T! containing the cast object",
+            "OclAny.oclAsType(type: " + T_OCL_TYPE + ") → ¡T! | ¿T?",
+            "Casts `self` to `type`, keeping its multiplicity. An upcast always succeeds (¡T!); a"
+                + " downcast drops an element of another class, so it yields ¿T? for a single"
+                + " value. A cast between classes no class extends both is an error. "
+                + "Use `oclIsKindOf` to guard before casting. "
+                + "Mandatory for `eGet(f)` results, whose type is only known at runtime: "
+                + "`m.eGet(f).oclAsType(String)` (checked: values of another type are"
+                + " dropped; cast enum values to their enumeration, e.g."
+                + " `oclAsType(Color)`).",
+            "The cast object(s): ¡T! for an upcast, ¿T? for a downcast of a single value, the"
+                + " same collection kind for a collection",
             param("type", T_OCL_TYPE, "The target metaclass (e.g. `JavaMM::Method`)")));
 
     // ------------------------------------------------------------------
@@ -649,6 +681,24 @@ public final class OclOperationDocs {
                 + " all its subclasses. Resolved against the currently loaded model instance files."
                 + " Results are cached per EClass for performance.",
             "A `Set` containing every instance of `MetaClass` in the loaded models"));
+
+    m.put(
+        "allDirectInstances",
+        op(
+            "MetaClass.allDirectInstances() → OrderedSet<MetaClass>",
+            "Returns the instances whose class is exactly `MetaClass` — not those of its"
+                + " subclasses. Empty for an abstract class. For an Ecore class such as"
+                + " `ecore::EClass` it ranges over the elements of the registered metamodels.",
+            "An `OrderedSet` of the direct instances of `MetaClass`"));
+
+    m.put(
+        "allIndirectInstances",
+        op(
+            "MetaClass.allIndirectInstances() → OrderedSet<MetaClass>",
+            "Returns the instances of proper subclasses of `MetaClass` — not those whose class is"
+                + " exactly `MetaClass`. `allInstances()` is the union of `allDirectInstances()`"
+                + " and `allIndirectInstances()`.",
+            "An `OrderedSet` of the indirect instances of `MetaClass`"));
 
     // ------------------------------------------------------------------
     // pre/post constraint blocks and the @pre postfix operator
@@ -933,6 +983,10 @@ public final class OclOperationDocs {
             "T != T → " + T_BOOLEAN,
             "Inequality comparison. Works for all types including enums.",
             "`true` if the operands are not equal"));
+
+    // Linguistic navigation (#31): introspect(), element() and the mirror whitelist
+    m.putAll(MirrorDocs.operationDocs());
+    m.putAll(MirrorDocs.classOperationDocs());
 
     DOCS = Collections.unmodifiableMap(m);
   }

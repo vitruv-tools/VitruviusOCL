@@ -497,6 +497,11 @@ public class VsumWrapper implements ModelAccess, TransactionSource {
     return EcoreLookup.resolveEEnumInRegistry(metamodelRegistry, enumName);
   }
 
+  @Override
+  public EEnum resolveEEnum(String metamodelName, String enumName) {
+    return EcoreLookup.resolveEEnumInRegistry(metamodelRegistry, metamodelName, enumName);
+  }
+
   /**
    * Checks whether a correspondence between obj1 and obj2 carries the given tag.
    *

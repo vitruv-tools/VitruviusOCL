@@ -46,6 +46,7 @@ import tools.vitruv.dsls.vitruvocl.model.ModelAccess;
 import tools.vitruv.dsls.vitruvocl.model.TransactionSource;
 import tools.vitruv.dsls.vitruvocl.result.BatchValidationResult;
 import tools.vitruv.dsls.vitruvocl.result.ConstraintResult;
+import tools.vitruv.dsls.vitruvocl.types.UnionClasses;
 
 /**
  * Stateful incremental evaluation of a fixed list of constraints against one model (VSUM or
@@ -74,8 +75,10 @@ public final class IncrementalSession implements AutoCloseable {
   private final boolean sharedCorrespondenceLookup =
       !Boolean.getBoolean(PROP_NO_SHARED_CORRESPONDENCE_LOOKUP);
 
-  private final List<String> constraints;
-  private final List<String> distinctConstraints;
+  /** The constraint texts in result order; replaced by {@link #updateConstraints}. */
+  private List<String> constraints;
+
+  private List<String> distinctConstraints;
   private final ModelAccess wrapper;
   private final IncrementalConfig config;
   private final Map<String, CompiledConstraint> compiled = new LinkedHashMap<>();
@@ -306,6 +309,102 @@ public final class IncrementalSession implements AutoCloseable {
   }
 
   /**
+   * Replaces the session's constraints, e.g. after constraints were added, edited or deleted. Only
+   * the constraint texts that are new to the session are compiled and evaluated (fully, on the
+   * current state); every unchanged text keeps its compiled form and its current violations, also
+   * those found incrementally since the last full evaluation; removed texts are dropped. An edited
+   * constraint is a new text. Correspondence observation is started or stopped as the new set
+   * requires.
+   *
+   * @param newConstraints constraint texts in result order (duplicates are reported as duplicates,
+   *     as in a batch evaluation)
+   * @return all current violations; only the new constraints count as evaluated, the others as
+   *     skipped
+   * @throws IllegalStateException if the session is not initialised
+   */
+  public synchronized IncrementalResult updateConstraints(List<String> newConstraints) {
+    if (newConstraints == null) {
+      throw new IllegalArgumentException("constraints must not be null");
+    }
+    if (latest == null) {
+      throw new IllegalStateException("initialize() must be called before updateConstraints()");
+    }
+    List<String> distinct = List.copyOf(new LinkedHashSet<>(newConstraints));
+    Set<String> kept = new HashSet<>(distinct);
+    for (String old : distinctConstraints) {
+      if (!kept.contains(old)) {
+        compiled.remove(old);
+        violations.remove(old);
+        renderedResults.remove(old);
+      }
+    }
+    List<String> added = distinct.stream().filter(c -> !compiled.containsKey(c)).toList();
+    FeatureIndex features = added.isEmpty() ? null : FeatureIndex.forWrapper(wrapper);
+    for (String constraint : added) {
+      compiled.put(constraint, CompiledConstraint.compile(constraint, wrapper, features));
+    }
+    reverseIndex.declare(reverseIndexedReferences());
+    updateCorrespondenceObservation();
+    constraints = List.copyOf(newConstraints);
+    distinctConstraints = distinct;
+
+    IncrementalStats.Builder stats = new IncrementalStats.Builder().constraints(distinct.size());
+    List<EvaluationOutcome> outcomes =
+        added.isEmpty()
+            ? List.of()
+            : wrapper.batch(
+                batchView -> {
+                  ModelAccess view = viewOf(correspondenceSnapshot, batchView);
+                  return evaluateAll(
+                      added, c -> compiled.get(c).evaluate(view, List.of(), false, null));
+                });
+    for (int i = 0; i < added.size(); i++) {
+      violations.replaceAll(added.get(i), outcomes.get(i));
+      stats.evaluated(true, outcomes.get(i).evaluatedInstances());
+    }
+    for (int i = added.size(); i < distinct.size(); i++) {
+      stats.skipped();
+    }
+    if (config.verify()) {
+      verify(List.of(), false);
+    }
+    latest =
+        new IncrementalResult(
+            render(new HashSet<>(added), Collections.newSetFromMap(new IdentityHashMap<>())),
+            stats.build());
+    return latest;
+  }
+
+  /**
+   * Starts observing correspondences with the current relation as baseline if the constraints now
+   * need it, and stops (dropping the snapshot) if they no longer do.
+   */
+  private void updateCorrespondenceObservation() {
+    boolean observe = observesCorrespondences();
+    if (observe && !observingCorrespondences) {
+      correspondenceSnapshot = captureCorrespondences();
+    } else if (!observe) {
+      correspondenceSnapshot = null;
+    }
+    observingCorrespondences = observe;
+    evaluationWrapper = viewOf(correspondenceSnapshot);
+  }
+
+  /**
+   * The compiled form of {@code constraint}; for tests, which check that unchanged constraints are
+   * not compiled again.
+   *
+   * @throws IllegalArgumentException if the session has no such constraint
+   */
+  synchronized CompiledConstraint compiledConstraint(String constraint) {
+    CompiledConstraint result = compiled.get(constraint);
+    if (result == null) {
+      throw new IllegalArgumentException("Unknown constraint: " + constraint);
+    }
+    return result;
+  }
+
+  /**
    * Processes one transaction that has already been applied to the model.
    *
    * @param changes the transaction's atomic changes in chronological order (for a Vitruvius
@@ -514,7 +613,11 @@ public final class IncrementalSession implements AutoCloseable {
               return type == null
                   ? List.of()
                   : instances.stream()
-                      .filter(o -> TransactionDelta.conforms(o.eClass(), type))
+                      // a context list {A, B} (#34) covers the instances of every member
+                      .filter(
+                          o ->
+                              UnionClasses.members(type).stream()
+                                  .anyMatch(m -> TransactionDelta.conforms(o.eClass(), m)))
                       .toList();
             });
   }

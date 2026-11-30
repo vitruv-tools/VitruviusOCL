@@ -86,7 +86,7 @@ class ErrorFreeAnalysisTest {
           self.name.size() > 0                                         => true
           self.name.substring(1, 2) == "a"                             => true
           self.value < 2147483647                                      => true
-          self.value < 3000000000                                      => false
+          self.value < 30000000000000000000                            => false
           self.value > 2.5                                             => true
           self.value < 1e3                                             => true
           let k = 1 in k > 0                                           => true
@@ -145,7 +145,7 @@ class ErrorFreeAnalysisTest {
           """
           self.value > 0                                               => true
           self.name.matches("a.*")                                     => false
-          self.value < 3000000000                                      => false
+          self.value < 30000000000000000000                            => false
           """)
   void letInitializer(String initializer, boolean skipped) {
     assertEquals(

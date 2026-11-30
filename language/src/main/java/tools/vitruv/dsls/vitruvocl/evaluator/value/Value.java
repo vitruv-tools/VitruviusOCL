@@ -163,6 +163,7 @@ public class Value implements Comparable<Value> {
   private OCLElement wrapAsElement(Object obj) {
     return switch (obj) {
       case Integer i -> new OCLElement.IntValue(i);
+      case Long l -> new OCLElement.IntValue(l);
       case Boolean b -> new OCLElement.BoolValue(b);
       case String s -> new OCLElement.StringValue(s);
       default ->
@@ -188,7 +189,7 @@ public class Value implements Comparable<Value> {
   }
 
   /** Convenience: Creates integer singleton. */
-  public static Value intValue(int value) {
+  public static Value intValue(long value) {
     return singleton(new OCLElement.IntValue(value), Type.INTEGER);
   }
 

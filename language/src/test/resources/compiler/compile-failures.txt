@@ -120,16 +120,16 @@ context spaceMission::Spacecraft inv a: (self.mass > 0
 ### missingContextType
 context inv a: true
 => compiler hasErrors=true
-=> compiler 1:8-1:11 ERROR parser | extraneous input 'inv' expecting ID
-=> compiler 1:15-1:19 ERROR parser | mismatched input 'true' expecting ID
+=> compiler 1:8-1:11 ERROR parser | extraneous input 'inv' expecting {'{', ID}
+=> compiler 1:15-1:19 ERROR parser | mismatched input 'true' expecting {'{', ID}
 => compiler 1:0--1:-1 ERROR symbol-table-builder | Invalid context declaration
 => prepared compiled=false
 => outcome failed=true
-=> outcome 1:8-1:11 ERROR parser | extraneous input 'inv' expecting ID
-=> outcome 1:15-1:19 ERROR parser | mismatched input 'true' expecting ID
+=> outcome 1:8-1:11 ERROR parser | extraneous input 'inv' expecting {'{', ID}
+=> outcome 1:15-1:19 ERROR parser | mismatched input 'true' expecting {'{', ID}
 => outcome 1:0--1:-1 ERROR symbol-table-builder | Invalid context declaration
-=> result 1:8-1:11 ERROR parser | extraneous input 'inv' expecting ID
-=> result 1:15-1:19 ERROR parser | mismatched input 'true' expecting ID
+=> result 1:8-1:11 ERROR parser | extraneous input 'inv' expecting {'{', ID}
+=> result 1:15-1:19 ERROR parser | mismatched input 'true' expecting {'{', ID}
 => result 1:0--1:-1 ERROR symbol-table-builder | Invalid context declaration
 
 ### trailingInputIgnored

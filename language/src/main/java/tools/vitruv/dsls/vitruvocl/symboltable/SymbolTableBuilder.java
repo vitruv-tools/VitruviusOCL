@@ -223,7 +223,17 @@ public class SymbolTableBuilder extends AbstractPhaseVisitor<Void> {
   public Void visitClassifierContextCS(VitruvOCLParser.ClassifierContextCSContext ctx) {
     // Resolve context type (qualified or unqualified name)
     Type contextType;
-    if (ctx.metamodel != null && ctx.className != null) {
+    if (ctx.contextTypeListCS() != null) {
+      // Context list {A, B} (#34): self is of the union type of the listed classes
+      ContextTypes.Resolution resolution = ContextTypes.resolve(ctx, symbolTable);
+      for (ContextTypes.Problem problem : resolution.problems()) {
+        errors.add(problem.token(), problem.message(), ErrorSeverity.ERROR, PHASE_TAG);
+      }
+      if (resolution.type() == null) {
+        return null;
+      }
+      contextType = resolution.type();
+    } else if (ctx.metamodel != null && ctx.className != null) {
       // Qualified: metamodel::ClassName
       String qualifiedName = ctx.metamodel.getText() + "::" + ctx.className.getText();
       contextType = symbolTable.lookupType(qualifiedName);
@@ -255,12 +265,27 @@ public class SymbolTableBuilder extends AbstractPhaseVisitor<Void> {
               PHASE_TAG);
         }
       } else if (ctx.contextName != null) {
+        String ambiguity = symbolTable.ambiguityOf(ctx.contextName.getText());
         errors.add(
             ctx.contextName,
-            "Unknown context type '" + ctx.contextName.getText() + "'",
+            ambiguity != null
+                ? ambiguity
+                : "Unknown context type '" + ctx.contextName.getText() + "'",
             ErrorSeverity.ERROR,
             PHASE_TAG);
       }
+      return null;
+    }
+
+    if (contextType.isEnumType()) {
+      errors.add(
+          ctx.getStart().getLine(),
+          ctx.getStart().getCharPositionInLine(),
+          "Enumeration '"
+              + contextType.getTypeName()
+              + "' cannot be a context type: a context must be a class",
+          ErrorSeverity.ERROR,
+          PHASE_TAG);
       return null;
     }
 
@@ -575,6 +600,17 @@ public class SymbolTableBuilder extends AbstractPhaseVisitor<Void> {
   }
 
   /**
+   * Opens the iterator scope of {@code closure()}, like the other iterators.
+   *
+   * @param ctx the closure operation node
+   * @return {@code null} (visitor return convention)
+   */
+  @Override
+  public Void visitClosureOp(VitruvOCLParser.ClosureOpContext ctx) {
+    return visitIteratorOp(ctx, ctx.iteratorVars, ctx.body);
+  }
+
+  /**
    * Type-checks the {@code collectNested()} iterator operation.
    *
    * <p>Delegates to {@link #visitIteratorOp} with the iterator variable list and body expression.
@@ -704,6 +740,9 @@ public class SymbolTableBuilder extends AbstractPhaseVisitor<Void> {
    */
   @Override
   public Void visitNavigationChainCS(VitruvOCLParser.NavigationChainCSContext ctx) {
+    if (ctx.metaNavigationCS() != null) {
+      return visitChildren(ctx); // '#…#' shorthand: its steps may hold iterators and lets
+    }
     if (ctx.navigationTargetCS() == null) {
       return null; // '@pre' postfix — no nested navigation target, nothing to traverse
     }

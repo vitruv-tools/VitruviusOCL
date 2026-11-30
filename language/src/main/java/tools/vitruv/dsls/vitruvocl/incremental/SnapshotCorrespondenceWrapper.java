@@ -107,6 +107,11 @@ final class SnapshotCorrespondenceWrapper implements ModelAccess {
   }
 
   @Override
+  public EEnum resolveEEnum(String metamodelName, String enumName) {
+    return delegate.resolveEEnum(metamodelName, enumName);
+  }
+
+  @Override
   public Set<String> getAvailableMetamodels() {
     return delegate.getAvailableMetamodels();
   }

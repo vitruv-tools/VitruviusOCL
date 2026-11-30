@@ -16,11 +16,16 @@ package tools.vitruv.dsls.vitruvocl.typechecker;
 import org.antlr.v4.runtime.ParserRuleContext;
 import tools.vitruv.dsls.vitruvocl.VitruvOCLParser;
 import tools.vitruv.dsls.vitruvocl.types.Type;
+import tools.vitruv.dsls.vitruvocl.types.TypeResolver;
 
 /**
  * Type rules of the String operations ({@code concat}, {@code substring}, {@code matches}, ...).
  * Extracted from {@link TypeCheckVisitor}, which delegates the corresponding {@code visit*Op}
  * methods here.
+ *
+ * <p>A receiver or argument may be optional ({@code ¿String?}, e.g. an unset {@code EString}
+ * attribute): the result is then optional too ({@code ¿R?}) and empty when an operand is empty.
+ * Operations with a collection result ({@code characters}, {@code tokenize}) keep their type.
  */
 final class StringOperationTyping {
 
@@ -42,17 +47,16 @@ final class StringOperationTyping {
     }
     Type argType = context.check(ctx.arg);
 
-    if (!receiverType.isConformantTo(Type.STRING)) {
+    if (!isString(receiverType)) {
       context.error(ctx, "concat requires String receiver");
       return Type.ERROR;
     }
 
-    if (!argType.isConformantTo(Type.STRING)) {
+    if (!isString(argType)) {
       context.error(ctx, "concat argument must be String");
     }
 
-    context.recordType(ctx, Type.STRING);
-    return Type.STRING;
+    return recordResult(ctx, Type.STRING, receiverType, argType);
   }
 
   /**
@@ -70,12 +74,11 @@ final class StringOperationTyping {
     if (receiverType == Type.ERROR) {
       return Type.ERROR; // already reported upstream
     }
-    if (!receiverType.isConformantTo(Type.STRING)) {
+    if (!isString(receiverType)) {
       context.error(ctx, "'length' requires String receiver");
       return Type.ERROR;
     }
-    context.recordType(ctx, Type.INTEGER);
-    return Type.INTEGER;
+    return recordResult(ctx, Type.INTEGER, receiverType);
   }
 
   /**
@@ -100,7 +103,7 @@ final class StringOperationTyping {
       return Type.ERROR; // already reported upstream
     }
 
-    if (!receiverType.isConformantTo(Type.STRING)) {
+    if (!isString(receiverType)) {
       context.error(ctx, "'substring' requires String");
       return Type.ERROR;
     }
@@ -108,16 +111,15 @@ final class StringOperationTyping {
     Type startType = context.check(ctx.start);
     Type endType = context.check(ctx.end);
 
-    if (!startType.isConformantTo(Type.INTEGER)) {
+    if (!isInteger(startType)) {
       context.error(ctx, "Start index must be Integer");
     }
 
-    if (!endType.isConformantTo(Type.INTEGER)) {
+    if (!isInteger(endType)) {
       context.error(ctx, "End index must be Integer");
     }
 
-    context.recordType(ctx, Type.STRING);
-    return Type.STRING;
+    return recordResult(ctx, Type.STRING, receiverType, startType, endType);
   }
 
   /**
@@ -167,18 +169,17 @@ final class StringOperationTyping {
       return Type.ERROR; // already reported upstream
     }
 
-    if (!receiverType.isConformantTo(Type.STRING)) {
+    if (!isString(receiverType)) {
       context.error(ctx, "'indexOf' requires String");
       return Type.ERROR;
     }
 
     Type argType = context.check(ctx.arg);
-    if (!argType.isConformantTo(Type.STRING)) {
+    if (!isString(argType)) {
       context.error(ctx, "Argument must be String");
     }
 
-    context.recordType(ctx, Type.INTEGER);
-    return Type.INTEGER;
+    return recordResult(ctx, Type.INTEGER, receiverType, argType);
   }
 
   /**
@@ -202,18 +203,17 @@ final class StringOperationTyping {
       return Type.ERROR; // already reported upstream
     }
 
-    if (!receiverType.isConformantTo(Type.STRING)) {
+    if (!isString(receiverType)) {
       context.error(ctx, "'equalsIgnoreCase' requires String");
       return Type.ERROR;
     }
 
     Type argType = context.check(ctx.arg);
-    if (!argType.isConformantTo(Type.STRING)) {
+    if (!isString(argType)) {
       context.error(ctx, "Argument must be String");
     }
 
-    context.recordType(ctx, Type.BOOLEAN);
-    return Type.BOOLEAN;
+    return recordResult(ctx, Type.BOOLEAN, receiverType, argType);
   }
 
   /**
@@ -227,12 +227,11 @@ final class StringOperationTyping {
     if (receiverType == Type.ERROR) {
       return Type.ERROR; // already reported upstream
     }
-    if (!receiverType.isConformantTo(Type.STRING)) {
+    if (!isString(receiverType)) {
       context.error(ctx, "'toInteger' requires String receiver");
       return Type.ERROR;
     }
-    context.recordType(ctx, Type.INTEGER);
-    return Type.INTEGER;
+    return recordResult(ctx, Type.INTEGER, receiverType);
   }
 
   /**
@@ -246,12 +245,11 @@ final class StringOperationTyping {
     if (receiverType == Type.ERROR) {
       return Type.ERROR; // already reported upstream
     }
-    if (!receiverType.isConformantTo(Type.STRING)) {
+    if (!isString(receiverType)) {
       context.error(ctx, "'toReal' requires String receiver");
       return Type.ERROR;
     }
-    context.recordType(ctx, Type.DOUBLE);
-    return Type.DOUBLE;
+    return recordResult(ctx, Type.DOUBLE, receiverType);
   }
 
   /**
@@ -267,7 +265,7 @@ final class StringOperationTyping {
     if (receiverType == Type.ERROR) {
       return Type.ERROR; // already reported upstream
     }
-    if (!receiverType.isConformantTo(Type.STRING)) {
+    if (!isString(receiverType)) {
       context.error(ctx, "'characters' requires String receiver");
       return Type.ERROR;
     }
@@ -289,16 +287,15 @@ final class StringOperationTyping {
     if (receiverType == Type.ERROR) {
       return Type.ERROR; // already reported upstream
     }
-    if (!receiverType.isConformantTo(Type.STRING)) {
+    if (!isString(receiverType)) {
       context.error(ctx, "'matches' requires String receiver");
       return Type.ERROR;
     }
     Type argType = context.check(ctx.arg);
-    if (!argType.isConformantTo(Type.STRING)) {
+    if (!isString(argType)) {
       context.error(ctx, "matches() pattern argument must be String, got " + argType);
     }
-    context.recordType(ctx, Type.BOOLEAN);
-    return Type.BOOLEAN;
+    return recordResult(ctx, Type.BOOLEAN, receiverType, argType);
   }
 
   /**
@@ -334,12 +331,12 @@ final class StringOperationTyping {
     if (receiverType == Type.ERROR) {
       return Type.ERROR; // already reported upstream
     }
-    if (!receiverType.isConformantTo(Type.STRING)) {
+    if (!isString(receiverType)) {
       context.error(ctx, "'tokenize' requires String receiver");
       return Type.ERROR;
     }
     Type argType = context.check(ctx.arg);
-    if (!argType.isConformantTo(Type.STRING)) {
+    if (!isString(argType)) {
       context.error(ctx, "tokenize() delimiter must be String, got " + argType);
     }
     Type resultType = Type.sequence(Type.STRING);
@@ -354,13 +351,12 @@ final class StringOperationTyping {
       return Type.ERROR; // already reported upstream
     }
 
-    if (!receiverType.isConformantTo(Type.STRING)) {
+    if (!isString(receiverType)) {
       context.error(ctx, "'" + opName + "' requires String");
       return Type.ERROR;
     }
 
-    context.recordType(ctx, Type.STRING);
-    return Type.STRING;
+    return recordResult(ctx, Type.STRING, receiverType);
   }
 
   /** Helper for substituteAll / substituteFirst — identical type rules. */
@@ -373,19 +369,48 @@ final class StringOperationTyping {
     if (receiverType == Type.ERROR) {
       return Type.ERROR; // already reported upstream
     }
-    if (!receiverType.isConformantTo(Type.STRING)) {
+    if (!isString(receiverType)) {
       context.error(ctx, "'" + opName + "' requires String receiver");
       return Type.ERROR;
     }
     Type patternType = context.check(patternCtx);
-    if (!patternType.isConformantTo(Type.STRING)) {
+    if (!isString(patternType)) {
       context.error(ctx, opName + "() pattern must be String, got " + patternType);
     }
     Type replacementType = context.check(replacementCtx);
-    if (!replacementType.isConformantTo(Type.STRING)) {
+    if (!isString(replacementType)) {
       context.error(ctx, opName + "() replacement must be String, got " + replacementType);
     }
-    context.recordType(ctx, Type.STRING);
-    return Type.STRING;
+    return recordResult(ctx, Type.STRING, receiverType, patternType, replacementType);
+  }
+
+  /** Whether {@code type} is a single String: bare, {@code ¡String!} or {@code ¿String?}. */
+  private static boolean isString(Type type) {
+    return !type.isCollection() && TypeResolver.unwrapToScalar(type).isConformantTo(Type.STRING);
+  }
+
+  /** Whether {@code type} is a single Integer: bare, {@code ¡Integer!} or {@code ¿Integer?}. */
+  private static boolean isInteger(Type type) {
+    return !type.isCollection() && TypeResolver.unwrapToScalar(type).isConformantTo(Type.INTEGER);
+  }
+
+  /**
+   * Records and returns the result type {@code result}, optional if one of the operands is.
+   *
+   * @param ctx the operation node
+   * @param result the result type for single (non-optional) operands
+   * @param operands the types of the receiver and the arguments
+   * @return {@code result}, or {@code ¿result?} if an operand is optional
+   */
+  private Type recordResult(ParserRuleContext ctx, Type result, Type... operands) {
+    Type type = result;
+    for (Type operand : operands) {
+      if (operand.isOptional()) {
+        type = Type.optional(result);
+        break;
+      }
+    }
+    context.recordType(ctx, type);
+    return type;
   }
 }

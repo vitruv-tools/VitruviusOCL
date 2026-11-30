@@ -14,8 +14,10 @@
 package tools.vitruv.dsls.vitruvocl.typechecker;
 
 import org.antlr.v4.runtime.ParserRuleContext;
+import org.eclipse.emf.ecore.EcorePackage;
 import tools.vitruv.dsls.vitruvocl.VitruvOCLParser;
 import tools.vitruv.dsls.vitruvocl.types.Type;
+import tools.vitruv.dsls.vitruvocl.types.UnionClasses;
 
 /**
  * Type rules of the operations on metaclasses and runtime types: {@code allInstances()}, {@code
@@ -38,19 +40,64 @@ final class MetamodelOperationTyping {
    * @return OrderedSet(MetaclassType), or Type.ERROR
    */
   Type allInstances(VitruvOCLParser.AllInstancesOpContext ctx) {
+    return allInstances(ctx, "allInstances");
+  }
+
+  /**
+   * Type checks a classifier operation {@code allInstances()}, {@code allDirectInstances()} (#34:
+   * instances whose class is exactly the receiver) or {@code allIndirectInstances()} (instances of
+   * proper subclasses): {@code OrderedSet(T)} for a metaclass receiver {@code T}.
+   *
+   * @param ctx the operation node
+   * @param name the operation name, for the error message
+   * @return OrderedSet(MetaclassType), or Type.ERROR
+   */
+  Type allInstances(ParserRuleContext ctx, String name) {
     Type receiverType = context.receiver();
     if (receiverType == Type.ERROR) {
       return Type.ERROR; // already reported upstream
     }
 
     if (!receiverType.isMetaclassType()) {
-      context.error(ctx, "allInstances() requires metaclass receiver");
+      context.error(ctx, name + "() requires metaclass receiver");
+      return Type.ERROR;
+    }
+    if (receiverType.getEClass() == EcorePackage.Literals.ECLASS && !followsTypeName(ctx)) {
+      // a computed class (#34): its instances are c.oclInstances(); c.allInstances() would mean
+      // "all classes of all registered metamodels"
+      context.error(
+          ctx,
+          name
+              + "() needs a type name as receiver, e.g. 'pkg::C."
+              + name
+              + "()'; for a class computed as a value use 'c.oclInstances()'");
+      return Type.ERROR;
+    }
+    if (UnionClasses.isUnion(receiverType.getEClass())) {
+      context.error(
+          ctx,
+          name + "() is not defined on a context list " + receiverType + " — name one class");
       return Type.ERROR;
     }
 
     Type resultType = Type.orderedSet(receiverType);
     context.recordType(ctx, resultType);
     return resultType;
+  }
+
+  /**
+   * Whether the classifier operation {@code ctx} is the first step after a type name, as in {@code
+   * pkg::C.allInstances()} (also for {@code ecore::EClass.allInstances()}).
+   */
+  private static boolean followsTypeName(ParserRuleContext ctx) {
+    ParserRuleContext current = ctx;
+    while (current != null && !(current instanceof VitruvOCLParser.NavigationChainCSContext)) {
+      current = current.getParent();
+    }
+    return current != null
+        && current.getParent() instanceof VitruvOCLParser.PrefixedQualifiedContext qualified
+        && !qualified.navigationChainCS().isEmpty()
+        && qualified.navigationChainCS().get(0) == current;
   }
 
   /**
@@ -74,18 +121,44 @@ final class MetamodelOperationTyping {
   }
 
   /**
-   * Type checks {@code oclAsType(T)}: casts the receiver to the target type while preserving its
-   * multiplicity, only the member type τ is replaced:
+   * Type checks {@code oclIsIndirectKindOf(T)} like the other type tests. It holds for an instance
+   * of a proper subtype of T (#34).
+   *
+   * @param ctx The oclIsIndirectKindOf operation node
+   * @return {@code !Boolean!} or a Boolean collection, see {@link #typeTest}
+   */
+  Type isIndirectKindOf(VitruvOCLParser.OclIsIndirectKindOfOpContext ctx) {
+    return typeTest(ctx, ctx.type);
+  }
+
+  /**
+   * The type {@code member} with the multiplicity of {@code receiver}: the same collection kind, an
+   * optional, or a singleton (also for a bare type, which is implicitly {@code ¡T!}).
+   */
+  private static Type keepMultiplicity(Type receiver, Type member) {
+    if (receiver.isCollection() && !receiver.isSingleton()) {
+      return Type.preserveCollectionKind(receiver, member);
+    }
+    return receiver.isOptional() ? Type.optional(member) : Type.singleton(member);
+  }
+
+  /**
+   * Type checks {@code oclAsType(T)}. It casts the receiver to the target type while preserving
+   * its multiplicity, only the member type τ is replaced:
    *
    * <ul>
    *   <li>{@code ¡Shape! .oclAsType(Box)} → {@code ¡Box!}
+   *   <li>{@code ¿Shape? .oclAsType(Box)} → {@code ¿Box?}
+   *   <li>{@code ¡Shape! .oclAsType(Box)} → {@code ¿Box?} for a downcast: a {@code Circle} is
+   *       dropped
    *   <li>{@code {Shape} .oclAsType(Box)} → {@code {Box}}
    *   <li>{@code [Real] .oclAsType(Set(Integer))} → {@code [Integer]} (a collection target only
    *       contributes its member type, as at runtime)
    * </ul>
    *
    * <p>A cast involving a primitive type whose member types are unrelated (neither conforms to the
-   * other) is an error; casts between metaclasses are checked at runtime.
+   * other) is an error, and so is a cast between two classes no class conforms to (EMF has multiple
+   * inheritance, so unrelated classes may have a common subclass).
    *
    * @param ctx the oclAsType operation node
    * @return the cast type with preserved multiplicity, or {@link Type#ERROR}
@@ -108,11 +181,22 @@ final class MetamodelOperationTyping {
       targetType = memberType(targetType);
     }
 
-    // Bare metaclass types are implicitly ¡T! (singleton)
-    Type resultType =
-        receiverType.isCollection() && !receiverType.isSingleton()
-            ? Type.preserveCollectionKind(receiverType, targetType)
-            : Type.singleton(targetType);
+    MetaclassCasts.Kind kind = metaclassCast(receiverType, targetType);
+    if (kind == MetaclassCasts.Kind.IMPOSSIBLE) {
+      context.error(
+          ctx,
+          "Cannot cast "
+              + receiverType
+              + " to unrelated type "
+              + targetType
+              + " (no class is a kind of both, so the result would always be empty)");
+      context.recordType(ctx, Type.ERROR);
+      return Type.ERROR;
+    }
+    Type resultType = keepMultiplicity(receiverType, targetType);
+    if (kind == MetaclassCasts.Kind.MAY_FAIL && !receiverType.isCollection()) {
+      resultType = Type.optional(memberType(targetType)); // a downcast may drop the element
+    }
 
     context.recordType(ctx, resultType);
     context.recordType(ctx.type, targetType);
@@ -121,8 +205,9 @@ final class MetamodelOperationTyping {
 
   /**
    * Type checks a type test ({@code oclIsKindOf}/{@code oclIsTypeOf}): a single {@code !Boolean!}
-   * for a singleton {@code !T!} or bare metaclass receiver, one Boolean per element (same
-   * collection kind) for a multi-valued receiver. A singleton must not be wrapped in a set first,
+   * for a singleton {@code !T!} or bare metaclass receiver, {@code ?Boolean?} for an optional
+   * receiver (empty if it is), one Boolean per element (same collection kind) for a multi-valued
+   * receiver. A singleton must not be wrapped in a set first,
    * or the result would be {@code {Boolean}} instead of {@code !Boolean!}.
    */
   private Type typeTest(ParserRuleContext ctx, VitruvOCLParser.TypeExpCSContext type) {
@@ -133,10 +218,7 @@ final class MetamodelOperationTyping {
 
     Type targetType = context.check(type);
 
-    Type resultType =
-        receiverType.isCollection() && !receiverType.isSingleton()
-            ? Type.preserveCollectionKind(receiverType, Type.BOOLEAN)
-            : Type.singleton(Type.BOOLEAN);
+    Type resultType = keepMultiplicity(receiverType, Type.BOOLEAN);
 
     context.recordType(ctx, resultType);
     context.recordType(type, targetType);
@@ -144,15 +226,31 @@ final class MetamodelOperationTyping {
   }
 
   /**
+   * How a cast between two classes behaves, see {@link MetaclassCasts}; {@code ALWAYS} if one of
+   * the member types is no class.
+   */
+  private MetaclassCasts.Kind metaclassCast(Type source, Type target) {
+    Type from = memberType(source);
+    Type to = memberType(target);
+    if (!from.isMetaclassType() || !to.isMetaclassType()) {
+      return MetaclassCasts.Kind.ALWAYS;
+    }
+    return MetaclassCasts.classify(from.getEClass(), to.getEClass(), context.metamodels());
+  }
+
+  /**
    * Whether a value of {@code source} can be an instance of {@code target}. Casts between two
-   * metaclasses are always possible statically (EMF has multiple inheritance, and every class is an
-   * {@code EObject}), so only casts involving a primitive type are checked: their member types must
-   * be related by conformance in either direction, or one of them is untyped.
+   * metaclasses pass here and are classified by {@link #metaclassCast}; casts involving a primitive
+   * type must be related by conformance in either direction, or one of them is untyped.
    */
   private static boolean isPossibleCast(Type source, Type target) {
     Type from = memberType(source);
     Type to = memberType(target);
     if (from == Type.ERROR || to == Type.ERROR || from == Type.ANY || to == Type.ANY) {
+      return true;
+    }
+    if (from == Type.UNKNOWN) {
+      // the result of eGet(f) (#31): its type is only known at runtime, so any cast may succeed
       return true;
     }
     if (from.isMetaclassType() && to.isMetaclassType()) {

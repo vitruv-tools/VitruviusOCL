@@ -27,7 +27,9 @@ import org.eclipse.lsp4j.MarkupKind;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.Range;
 import tools.vitruv.dsls.vitruvocl.lsp.OclOperationDocs.OperationDoc;
+import tools.vitruv.dsls.vitruvocl.typechecker.ClassOperationTyping;
 import tools.vitruv.dsls.vitruvocl.types.Type;
+import tools.vitruv.dsls.vitruvocl.types.UnionClasses;
 
 /**
  * Produces hover cards for OCL# tokens.
@@ -148,6 +150,9 @@ public class HoverProvider {
   }
 
   private static Hover buildEClassHover(EClass eClass) {
+    if (UnionClasses.isUnion(eClass)) {
+      return buildUnionHover(eClass);
+    }
     StringBuilder sb = new StringBuilder();
 
     String pkg = eClass.getEPackage() != null ? eClass.getEPackage().getName() : "?";
@@ -203,6 +208,32 @@ public class HoverProvider {
       }
     }
 
+    return hover(sb.toString());
+  }
+
+  /**
+   * Hover card of {@code self} in a context list {@code {A, B}} (#34): the member classes and the
+   * features that every member has with the same type.
+   */
+  private static Hover buildUnionHover(EClass union) {
+    Type type = Type.metaclassType(union);
+    StringBuilder sb = new StringBuilder(MD_CODE_HEADER).append(type).append("`\n\n");
+    sb.append("Context list · an instance of one of:");
+    for (EClass member : UnionClasses.members(union)) {
+      String pkg = member.getEPackage() != null ? member.getEPackage().getName() : "?";
+      sb.append("\n- `").append(pkg).append("::").append(member.getName()).append('`');
+    }
+    sb.append("\n\n**Shared features** (same type in every class):\n");
+    boolean any = false;
+    for (EStructuralFeature f : union.getEStructuralFeatures()) {
+      if (ClassOperationTyping.unionFeatureError(type, f.getName()) == null) {
+        sb.append(featureLine(f)).append('\n');
+        any = true;
+      }
+    }
+    if (!any) {
+      sb.append("*none*\n");
+    }
     return hover(sb.toString());
   }
 
@@ -295,7 +326,10 @@ public class HoverProvider {
     StringBuilder sb = new StringBuilder();
     sb.append("**Type:** `").append(type.getTypeName()).append("`");
 
-    if (type.isCollection()) {
+    String explanation = MirrorDocs.typeExplanation(type);
+    if (explanation != null) {
+      sb.append("\n\n").append(explanation);
+    } else if (type.isCollection()) {
       sb.append("\n\n*Collection — use `.select`, `.reject`, `.collect`, …*");
     } else if (type.isOptional()) {
       sb.append("\n\n*Optional value — may be absent*");

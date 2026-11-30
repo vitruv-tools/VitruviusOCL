@@ -76,6 +76,10 @@ class FeatureTypeMapperTest {
     sub1.getESuperTypes().add(base);
     EClass sub2 = eClass(pkg, "Sub2");
     sub2.getESuperTypes().add(base);
+    // a common subclass of Holder and Base: a cast between them may succeed
+    EClass mixed = eClass(pkg, "Mixed");
+    mixed.getESuperTypes().add(sub1);
+    mixed.getESuperTypes().add(holder);
 
     attribute(holder, "aString", EcorePackage.Literals.ESTRING, 1, 1);
     attribute(holder, "anInt", EcorePackage.Literals.EINT, 0, 1);
@@ -114,6 +118,18 @@ class FeatureTypeMapperTest {
       pkg.getEClassifiers().add(type);
       attribute(holder, "dt" + dataType[0], type, 1, 1);
     }
+
+    // optional (0..1) attributes: a value that EMF may return as null is optional
+    attribute(holder, "optString", EcorePackage.Literals.ESTRING, 0, 1);
+    attribute(holder, "optStringWithDefault", EcorePackage.Literals.ESTRING, 0, 1)
+        .setDefaultValueLiteral("none");
+    attribute(holder, "optIntegerObject", EcorePackage.Literals.EINTEGER_OBJECT, 0, 1);
+    attribute(holder, "optBooleanObject", EcorePackage.Literals.EBOOLEAN_OBJECT, 0, 1);
+    attribute(holder, "optBigDecimal", EcorePackage.Literals.EBIG_DECIMAL, 0, 1);
+    attribute(holder, "optDate", EcorePackage.Literals.EDATE, 0, 1);
+    attribute(holder, "optEnum", color, 0, 1);
+    attribute(holder, "optPrimitiveInt", pkg.getEClassifier("PrimitiveInt"), 0, 1);
+    attribute(holder, "optJavaString", pkg.getEClassifier("JavaString"), 0, 1);
 
     attribute(holder, "orderedUnique", EcorePackage.Literals.EINT, 0, -1);
     attribute(holder, "orderedNonUnique", EcorePackage.Literals.EINT, 0, -1).setUnique(false);
@@ -190,21 +206,53 @@ class FeatureTypeMapperTest {
           self.aBoolean               => ok
           self.aFloat                 => Invariant must be Boolean, got !Float!
           self.aDouble                => Invariant must be Boolean, got !Double!
-          self.aLong                  => Invariant must be Boolean, got !String!
+          self.aLong                  => Invariant must be Boolean, got !Integer!
           self.anEnum                 => Invariant must be Boolean, got !Color!
           self.dtJavaString           => Invariant must be Boolean, got !String!
           self.dtShortString          => Invariant must be Boolean, got !String!
           self.dtPrimitiveInt         => Invariant must be Boolean, got !Integer!
           self.dtJavaInteger          => Invariant must be Boolean, got !Integer!
-          self.dtPrimitiveBoolean     => Invariant must be Boolean, got !String!
+          self.dtPrimitiveBoolean     => ok
           self.dtShortBoolean         => ok
           self.dtJavaBoolean          => ok
           self.dtPrimitiveFloat       => Invariant must be Boolean, got !Float!
           self.dtJavaFloat            => Invariant must be Boolean, got !Float!
           self.dtPrimitiveDouble      => Invariant must be Boolean, got !Double!
           self.dtJavaDouble           => Invariant must be Boolean, got !Double!
-          self.dtBigDecimal           => Invariant must be Boolean, got !String!
+          self.dtBigDecimal           => Invariant must be Boolean, got !Double!
           self.dtNoInstanceClass      => ok
+          self.optString              => Invariant must be Boolean, got ?String?
+          self.optStringWithDefault   => Invariant must be Boolean, got !String!
+          self.optIntegerObject       => Invariant must be Boolean, got ?Integer?
+          self.optBooleanObject       => ok
+          self.optBigDecimal          => Invariant must be Boolean, got ?Double?
+          self.optDate                => Invariant must be Boolean, got ?String?
+          self.optEnum                => Invariant must be Boolean, got !Color!
+          self.optPrimitiveInt        => Invariant must be Boolean, got !Integer!
+          self.optJavaString          => Invariant must be Boolean, got ?String?
+          self.optString.toUpper()    => Invariant must be Boolean, got ?String?
+          self.optString.length()     => Invariant must be Boolean, got ?Integer?
+          self.aString.length()       => Invariant must be Boolean, got Integer
+          self.optString.matches("a") => ok
+          self.optString.characters() => Invariant must be Boolean, got [String]
+          "a".concat(self.optString)  => Invariant must be Boolean, got ?String?
+          -self.optIntegerObject      => Invariant must be Boolean, got ?Integer?
+          self.optIntegerObject.abs() => Invariant must be Boolean, got ?Integer?
+          not self.optBooleanObject   => ok
+          self.optBooleanObject implies self.optBooleanObject => ok
+          if self.optBooleanObject then true else false endif => ok
+          self.bases.select(b | self.optBooleanObject).size() >= 0 => ok
+          self.optionalRef.oclAsType(ftm::Holder) => Invariant must be Boolean, got ?ftm::Holder?
+          self.optionalRef.oclIsKindOf(ftm::Holder) => ok
+          self.oclAsType(ftm::Holder)  => Invariant must be Boolean, got !ftm::Holder!
+          self.oclAsType(ecore::EObject) => Invariant must be Boolean, got !ecore::EObject!
+          self.oclAsType(ftm::Base)    => Invariant must be Boolean, got ?ftm::Base?
+          self.oclAsType(ftm::Sub2)    => Cannot cast ftm::Holder to unrelated type ftm::Sub2 ...
+          self.base.oclAsType(ftm::Base) => Invariant must be Boolean, got !ftm::Base!
+          self.base.oclAsType(ftm::Sub1) => Invariant must be Boolean, got ?ftm::Sub1?
+          self.base.oclAsType(ftm::Holder) => Invariant must be Boolean, got ?ftm::Holder?
+          self.bases.oclAsType(ftm::Sub1) => Invariant must be Boolean, got <ftm::Sub1>
+          self.bases.oclAsType(ftm::Base) => Invariant must be Boolean, got <ftm::Base>
           self.orderedUnique          => Invariant must be Boolean, got <Integer>
           self.orderedNonUnique       => Invariant must be Boolean, got [Integer]
           self.unorderedUnique        => Invariant must be Boolean, got {Integer}
@@ -229,6 +277,21 @@ class FeatureTypeMapperTest {
     } else {
       assertEquals(expected, actual);
     }
+  }
+
+  /** Rows too long for the table of {@link #featureType}. */
+  @ParameterizedTest(name = "{0}")
+  @CsvSource(
+      delimiterString = "=>",
+      quoteCharacter = '`',
+      value = {
+        "self.optString.substring(1, self.optIntegerObject)"
+            + " => Invariant must be Boolean, got ?String?",
+        "self.base.oclAsType(ftm::Sub1).oclAsType(ftm::Sub2)"
+            + " => Cannot cast ?ftm::Sub1? to unrelated type ftm::Sub2 ..."
+      })
+  void featureTypeOfLongExpression(String body, String expected) {
+    featureType(body, expected);
   }
 
   private static List<CompileError> typeCheck(String source) {

@@ -132,6 +132,9 @@ final class ConstraintResultRecorder {
   /** Best-effort display name for a context header, used only in skip notices. */
   private static String describeContextForSkipNotice(
       VitruvOCLParser.ClassifierContextCSContext ctx) {
+    if (ctx.contextTypeListCS() != null) {
+      return contextListName(ctx.contextTypeListCS());
+    }
     if (ctx.metamodel != null && ctx.className != null) {
       return ctx.metamodel.getText() + "::" + ctx.className.getText();
     }
@@ -139,6 +142,18 @@ final class ConstraintResultRecorder {
       return ctx.contextName.getText();
     }
     return "<context>";
+  }
+
+  /** A context list as written, normalized: {@code {mm::A, mm::B}} (#34). */
+  static String contextListName(VitruvOCLParser.ContextTypeListCSContext list) {
+    StringBuilder name = new StringBuilder("{");
+    for (VitruvOCLParser.ContextTypeCSContext type : list.types) {
+      if (name.length() > 1) {
+        name.append(", ");
+      }
+      name.append(type.getText());
+    }
+    return name.append('}').toString();
   }
 
   /**

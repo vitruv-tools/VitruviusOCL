@@ -56,6 +56,9 @@ class AtPreNavigationTest {
                   EdgeFixture.list(fx.root(1), "tags").addAll(List.of("t1", "t1"));
                   a1.eSet(EdgeFixture.feature(a1, "extra"), 5);
                   a2.eSet(EdgeFixture.feature(a2, "next"), b1);
+                  List<Object> items = EdgeFixture.list(fx.root(1), "items");
+                  items.remove(b1);
+                  items.add(b1);
                 });
   }
 
@@ -79,7 +82,10 @@ class AtPreNavigationTest {
         // the live navigation deduplicates its unique result, the pre-state one does not
         "edge::Item.allInstances().next.size() == 1 => 0",
         "edge::Item.allInstances().next@pre.size() == 2 => 0",
-        "edge::Item.allInstances().next@pre.size() == 1 => 2"
+        "edge::Item.allInstances().next@pre.size() == 1 => 2",
+        // b1 removed from r1.items and appended again: the pre-state order is restored
+        "self.items@pre.name.at(2) == 'b1' or self.items.size() == 1 => 0",
+        "self.items.name.last() == 'b1' or self.items.size() == 1 => 0"
       })
   void preStateIsRead(String constraint, int expectedViolations) {
     VitruvOCLCompiler compiler = new VitruvOCLCompiler(fx.model().wrapper(), null, transaction);

@@ -32,13 +32,16 @@ import tools.vitruv.dsls.vitruvocl.common.ErrorCollector;
 import tools.vitruv.dsls.vitruvocl.evaluator.transaction.TransactionModel;
 import tools.vitruv.dsls.vitruvocl.evaluator.value.OCLElement;
 import tools.vitruv.dsls.vitruvocl.evaluator.value.Value;
+import tools.vitruv.dsls.vitruvocl.introspection.ClassOperations;
 import tools.vitruv.dsls.vitruvocl.model.ModelAccess;
 import tools.vitruv.dsls.vitruvocl.symboltable.AbstractPhaseVisitor;
 import tools.vitruv.dsls.vitruvocl.symboltable.LocalScope;
 import tools.vitruv.dsls.vitruvocl.symboltable.Scope;
 import tools.vitruv.dsls.vitruvocl.symboltable.SymbolTable;
 import tools.vitruv.dsls.vitruvocl.symboltable.VariableSymbol;
+import tools.vitruv.dsls.vitruvocl.typechecker.TypeNames;
 import tools.vitruv.dsls.vitruvocl.types.Type;
+import tools.vitruv.dsls.vitruvocl.types.UnionClasses;
 
 /**
  * Phase 3 visitor that evaluates OCL expressions and produces runtime values.
@@ -183,6 +186,11 @@ public class EvaluationVisitor extends AbstractPhaseVisitor<Value> {
   private final MetamodelOperationEvaluation metamodelOperations;
 
   /**
+   * Runtime semantics of linguistic navigation (mirrors), see {@link MirrorOperationEvaluation}.
+   */
+  private final MirrorOperationEvaluation mirrors;
+
+  /**
    * Whether this evaluation run has a real transaction context at all — {@code true} only when
    * constructed via the explicit-transaction constructor (even with an empty change list, which
    * legitimately means "a transaction happened but touched nothing"). {@code false} for the
@@ -288,12 +296,13 @@ public class EvaluationVisitor extends AbstractPhaseVisitor<Value> {
         new CorrespondenceEvaluation(
             new EvaluationContext(),
             new CorrespondenceLookup(specification, correspondenceFastPaths));
-    this.transactions =
-        new TransactionEvaluation(
-            new EvaluationContext(), new TransactionModel(transactionChanges));
-    this.navigation = new NavigationEvaluation(new EvaluationContext(), transactions);
+    TransactionModel transaction = new TransactionModel(transactionChanges);
+    this.transactions = new TransactionEvaluation(new EvaluationContext(), transaction);
+    this.mirrors = new MirrorOperationEvaluation(new EvaluationContext(), transaction);
     this.metamodelOperations =
-        new MetamodelOperationEvaluation(new EvaluationContext(), nodeTypes, this::instancesOf);
+        new MetamodelOperationEvaluation(
+            new EvaluationContext(), nodeTypes, this::instancesOf, specification);
+    this.navigation = new NavigationEvaluation(new EvaluationContext(), transactions, mirrors);
   }
 
   /**
@@ -361,6 +370,14 @@ public class EvaluationVisitor extends AbstractPhaseVisitor<Value> {
    * start at a {@code contextDeclCS}) falls back to a single-type request.
    */
   private List<EObject> instancesOf(EClass eClass) {
+    if (UnionClasses.isUnion(eClass)) {
+      // a context list {A, B} (#34): the instances of the members, each once
+      java.util.Set<EObject> union = new java.util.LinkedHashSet<>();
+      for (EClass member : UnionClasses.members(eClass)) {
+        union.addAll(instancesOf(member));
+      }
+      return new ArrayList<>(union);
+    }
     if (!prescannedTypes.contains(eClass)) {
       return specification.getAllInstances(eClass);
     }
@@ -409,7 +426,9 @@ public class EvaluationVisitor extends AbstractPhaseVisitor<Value> {
     // Retrieve all instances of the context type from the metamodel (or the incremental
     // evaluator's relevant subset of them, if an override is installed)
     List<EObject> instances =
-        contextInstanceOverride != null ? contextInstanceOverride.apply(ctx) : instancesOf(eClass);
+        contextInstanceOverride != null
+            ? contextInstanceOverride.apply(ctx)
+            : metamodelOperations.extension(eClass);
     List<OCLElement> allResults = new ArrayList<>();
 
     // Everything that does not depend on the instance is set up once, not per instance: the
@@ -874,6 +893,12 @@ public class EvaluationVisitor extends AbstractPhaseVisitor<Value> {
     return iterators.reject(ctx);
   }
 
+  /** Evaluates {@code closure()}; see {@link IteratorOperationEvaluation#closure}. */
+  @Override
+  public Value visitClosureOp(VitruvOCLParser.ClosureOpContext ctx) {
+    return iterators.closure(ctx);
+  }
+
   /** Evaluates {@code collect()}; see {@link IteratorOperationEvaluation}. */
   @Override
   public Value visitCollectOp(VitruvOCLParser.CollectOpContext ctx) {
@@ -1036,8 +1061,8 @@ public class EvaluationVisitor extends AbstractPhaseVisitor<Value> {
     OCLElement rightElem = rightValue.getElements().get(0);
 
     // ── Integer × Integer ──────────────────────────────────────────────────
-    Integer leftInt = leftElem.tryGetInt();
-    Integer rightInt = rightElem.tryGetInt();
+    Long leftInt = leftElem.tryGetLong();
+    Long rightInt = rightElem.tryGetLong();
     if (leftInt != null && rightInt != null) {
       if (operator.equals("/") && rightInt == 0) {
         return Value.empty(Type.DOUBLE);
@@ -1045,7 +1070,7 @@ public class EvaluationVisitor extends AbstractPhaseVisitor<Value> {
       if (operator.equals("/")) {
         return Value.doubleValue(((double) leftInt) / rightInt);
       }
-      int result = leftInt * rightInt;
+      long result = leftInt * rightInt;
       return Value.intValue(result);
     }
 
@@ -1095,10 +1120,10 @@ public class EvaluationVisitor extends AbstractPhaseVisitor<Value> {
     OCLElement rightElem = rightValue.getElements().get(0);
 
     // ── Integer ± Integer ──────────────────────────────────────────────────
-    Integer leftInt = leftElem.tryGetInt();
-    Integer rightInt = rightElem.tryGetInt();
+    Long leftInt = leftElem.tryGetLong();
+    Long rightInt = rightElem.tryGetLong();
     if (leftInt != null && rightInt != null) {
-      int result = operator.equals("+") ? leftInt + rightInt : leftInt - rightInt;
+      long result = operator.equals("+") ? leftInt + rightInt : leftInt - rightInt;
       return Value.intValue(result);
     }
 
@@ -1149,6 +1174,23 @@ public class EvaluationVisitor extends AbstractPhaseVisitor<Value> {
   @Override
   public Value visitInvalidBinaryOp(VitruvOCLParser.InvalidBinaryOpContext ctx) {
     return Value.empty(Type.ERROR);
+  }
+
+  /**
+   * Evaluates an operation the grammar does not know: {@code introspect()}, {@code element()} and
+   * the whitelisted mirror operations (#32, see {@link MirrorOperationEvaluation}). Any other
+   * unknown operation was already rejected by the type checker.
+   */
+  @Override
+  public Value visitUnknownOpCS(VitruvOCLParser.UnknownOpCSContext ctx) {
+    if (MirrorOperationEvaluation.handles(ctx)) {
+      return mirrors.evaluate(ctx, receiverStack.peek(), false);
+    }
+    if (ClassOperations.lookup(ctx.opName.getText()).isPresent()
+        || ClassOperations.TYPE.equals(ctx.opName.getText())) {
+      return metamodelOperations.classOperation(ctx, receiverStack.peek());
+    }
+    return super.visitUnknownOpCS(ctx);
   }
 
   /** Typo of select/reject/exists with ~ syntax — type checker already reported the error. */
@@ -1463,7 +1505,7 @@ public class EvaluationVisitor extends AbstractPhaseVisitor<Value> {
       }
       return Value.doubleValue(-dblValue);
     }
-    Integer value = elem.tryGetInt();
+    Long value = elem.tryGetLong();
     if (value == null) {
       return Value.empty(Type.INTEGER);
     }
@@ -1519,6 +1561,26 @@ public class EvaluationVisitor extends AbstractPhaseVisitor<Value> {
     return metamodelOperations.isKindOf(ctx);
   }
 
+  /** Evaluates {@code oclIsIndirectKindOf(T)} (#34), see {@link MetamodelOperationEvaluation}. */
+  @Override
+  public Value visitOclIsIndirectKindOfOp(VitruvOCLParser.OclIsIndirectKindOfOpContext ctx) {
+    return metamodelOperations.isIndirectKindOf(ctx);
+  }
+
+  /** Evaluates {@code allDirectInstances()} (#34), see {@link MetamodelOperationEvaluation}. */
+  @Override
+  public Value visitAllDirectInstancesOp(VitruvOCLParser.AllDirectInstancesOpContext ctx) {
+    return metamodelOperations.classifierInstances(
+        ctx, MetamodelOperationEvaluation.Extent.DIRECT);
+  }
+
+  /** Evaluates {@code allIndirectInstances()} (#34), see {@link MetamodelOperationEvaluation}. */
+  @Override
+  public Value visitAllIndirectInstancesOp(VitruvOCLParser.AllIndirectInstancesOpContext ctx) {
+    return metamodelOperations.classifierInstances(
+        ctx, MetamodelOperationEvaluation.Extent.INDIRECT);
+  }
+
   /** Evaluates {@code oclIsTypeOf(T)}. See {@link MetamodelOperationEvaluation#isTypeOf}. */
   @Override
   public Value visitOclIsTypeOfOp(VitruvOCLParser.OclIsTypeOfOpContext ctx) {
@@ -1542,24 +1604,36 @@ public class EvaluationVisitor extends AbstractPhaseVisitor<Value> {
   public Value visitPrefixedQualified(VitruvOCLParser.PrefixedQualifiedContext ctx) {
     String metamodel = ctx.metamodel.getText();
     String className = ctx.className.getText();
-    String qualifiedName = metamodel + "::" + className;
 
-    // First try: enum literal (EnumName::LiteralName)
+    // Same order as TypeCheckVisitor#visitPrefixedQualified, so that a name that is both a class
+    // (metamodel::ClassName) and an enum literal (EnumName::LiteralName) is evaluated as typed.
+    // First try: metaclass type
+    org.eclipse.emf.ecore.EClass eClass = specification.resolveEClass(metamodel, className);
+    if (eClass != null) {
+      if (TypeNames.isClassValue(ctx)) {
+        // a type name in value position is its EClass (#34)
+        Value classValue =
+            Value.of(
+                List.of(new OCLElement.MetaclassValue(eClass)),
+                Type.metaclassType(org.eclipse.emf.ecore.EcorePackage.Literals.ECLASS));
+        return navigation.navigate(ctx.navigationChainCS(), classValue);
+      }
+      return navigation.navigate(
+          ctx.navigationChainCS(), Value.of(List.of(), Type.metaclassType(eClass)));
+    }
+
+    // Second try: enum literal, which may be navigated, e.g. Color::RED.oclIsKindOf(Color)
     org.eclipse.emf.ecore.EEnum eEnum = specification.resolveEEnum(metamodel);
     if (eEnum != null) {
       org.eclipse.emf.ecore.EEnumLiteral literal = eEnum.getEEnumLiteral(className);
       if (literal != null) {
-        return new Value(List.of(new OCLElement.EnumValue(literal)), Type.enumType(eEnum));
+        Value literalValue =
+            new Value(List.of(new OCLElement.EnumValue(literal)), Type.enumType(eEnum));
+        return navigation.navigate(ctx.navigationChainCS(), literalValue);
       }
     }
 
-    // Second try: metaclass type (metamodel::ClassName)
-    Type metaclassType = symbolTable.lookupType(qualifiedName);
-    if (metaclassType == null || metaclassType == Type.ERROR) {
-      return Value.empty(Type.set(Type.ANY));
-    }
-
-    return navigation.navigate(ctx.navigationChainCS(), Value.of(List.of(), metaclassType));
+    return Value.empty(Type.set(Type.ANY));
   }
 
   // ==================== Collection Literals ====================
@@ -1677,12 +1751,13 @@ public class EvaluationVisitor extends AbstractPhaseVisitor<Value> {
 
       // Generate range (supports both ascending and descending)
       List<OCLElement> range = new ArrayList<>();
+      // long counters: an int counter would overflow and never pass Integer.MAX_VALUE
       if (start <= end) {
-        for (int i = start; i <= end; i++) {
+        for (long i = start; i <= end; i++) {
           range.add(new OCLElement.IntValue(i));
         }
       } else {
-        for (int i = start; i >= end; i--) {
+        for (long i = start; i >= end; i--) {
           range.add(new OCLElement.IntValue(i));
         }
       }
@@ -1720,7 +1795,7 @@ public class EvaluationVisitor extends AbstractPhaseVisitor<Value> {
           if (text.contains(".") || text.contains("e") || text.contains("E")) {
             return Value.doubleValue(Double.parseDouble(text));
           }
-          return Value.intValue(Integer.parseInt(text));
+          return Value.intValue(Long.parseLong(text));
         });
   }
 

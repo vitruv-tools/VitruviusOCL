@@ -311,6 +311,9 @@ public final class OclSourceSplitter {
     if (isType(tokens, i, VitruvOCLLexer.ID) && isType(tokens, i + 1, COLON)) {
       i += 2;
     }
+    if (i < tokens.size() && "{".equals(tokens.get(i).getText())) {
+      return contextList(tokens, i);
+    }
     if (!isType(tokens, i, VitruvOCLLexer.ID)) {
       return null;
     }
@@ -321,6 +324,26 @@ public final class OclSourceSplitter {
       return tokens.get(i).getText() + "::" + tokens.get(i + 2).getText();
     }
     return tokens.get(i).getText();
+  }
+
+  /**
+   * A context list such as {@code {A, B}} (#34) whose opening brace is at {@code open}, normalized
+   * to "{A, B}"; {@code null} if it is not closed.
+   */
+  private static String contextList(List<Token> tokens, int open) {
+    StringBuilder text = new StringBuilder("{");
+    for (int j = open + 1; j < tokens.size(); j++) {
+      String token = tokens.get(j).getText();
+      if ("}".equals(token)) {
+        return text.append('}').toString();
+      }
+      int type = tokens.get(j).getType();
+      if (type == INV || type == PRE || type == POST || type == VitruvOCLLexer.CONTEXT) {
+        return null; // not closed before the first block
+      }
+      text.append(token).append(",".equals(token) ? " " : "");
+    }
+    return null;
   }
 
   /** The index of the next {@code context}, block keyword or end of input from {@code i} on. */

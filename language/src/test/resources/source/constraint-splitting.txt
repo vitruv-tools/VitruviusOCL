@@ -426,9 +426,9 @@ context shop::Order
 ### contextAtEnd[noeol]
 context
 => files context
-=> checker error 2:0 mismatched input '<EOF>' expecting ID
+=> checker error 2:0 mismatched input '<EOF>' expecting {'{', ID}
 => splitter EMPTY_CONTEXT name=null context=null severity=null start=1:0 lines=[1] | context
-=> splitter error 2:0 mismatched input '<EOF>' expecting ID
+=> splitter error 2:0 mismatched input '<EOF>' expecting {'{', ID}
 
 ### emptyContextWithGarbage
 context A foo bar

@@ -996,6 +996,11 @@ public class MetamodelWrapper implements ModelAccess {
     return EcoreLookup.resolveEEnumInRegistry(metamodelRegistry, enumName);
   }
 
+  @Override
+  public synchronized EEnum resolveEEnum(String metamodelName, String enumName) {
+    return EcoreLookup.resolveEEnumInRegistry(metamodelRegistry, metamodelName, enumName);
+  }
+
   /**
    * Returns the EPackage registered under the given metamodel name.
    *

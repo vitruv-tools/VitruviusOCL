@@ -97,3 +97,22 @@ context edge::SubB inv refsOwnerTags:
 ###
 context edge::Item inv nextNonNegative:
   self.next.value >= 0
+###
+context edge::Item inv mirrorContainer:
+  self.introspect().eContainer().element().oclAsType(edge::Root).items.size() <= 3
+###
+context edge::Item inv mirrorContainingFeature:
+  self.#eContainingFeature()#.name.forAll(n | n == "items")
+###
+context edge::Root inv mirrorContents:
+  self.introspect().eContents().size() <= 5
+###
+context edge::Root inv mirrorAllContents:
+  self.#eAllContents()#.size() <= 5
+###
+context edge::Other inv mirrorReflective:
+  self.introspect().eGet(edge::Other.eStructuralFeatures.first()).oclAsType(String)
+    .forAll(l | l != "z")
+###
+context edge::Item inv mirrorMetamodel:
+  self.#eClass().name# != "Nope" and ecore::EClass.allInstances().notEmpty()

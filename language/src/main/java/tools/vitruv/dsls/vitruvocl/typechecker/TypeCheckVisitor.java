@@ -14,10 +14,12 @@ import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EStructuralFeature;
 import tools.vitruv.dsls.vitruvocl.VitruvOCLParser;
 import tools.vitruv.dsls.vitruvocl.common.ErrorCollector;
+import tools.vitruv.dsls.vitruvocl.model.EcoreLookup;
 import tools.vitruv.dsls.vitruvocl.model.ModelAccess;
 import tools.vitruv.dsls.vitruvocl.operations.OclOperation;
 import tools.vitruv.dsls.vitruvocl.operations.OclOperations;
 import tools.vitruv.dsls.vitruvocl.symboltable.AbstractPhaseVisitor;
+import tools.vitruv.dsls.vitruvocl.symboltable.ContextTypes;
 import tools.vitruv.dsls.vitruvocl.symboltable.Scope;
 import tools.vitruv.dsls.vitruvocl.symboltable.ScopeAnnotator;
 import tools.vitruv.dsls.vitruvocl.symboltable.Symbol;
@@ -170,6 +172,13 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
   private final MetamodelOperationTyping metamodelOperations =
       new MetamodelOperationTyping(new TypingContext());
 
+  /** Type rules of linguistic navigation (mirrors), see {@link MirrorOperationTyping}. */
+  private final MirrorOperationTyping mirrors = new MirrorOperationTyping(new TypingContext());
+
+  /** Type rules of the class operations (#34), see {@link ClassOperationTyping}. */
+  private final ClassOperationTyping classOperations =
+      new ClassOperationTyping(new TypingContext());
+
   /** Type rules of the String operations, see {@link StringOperationTyping}. */
   private final StringOperationTyping strings =
       new StringOperationTyping(new TypingContext());
@@ -301,7 +310,10 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
   public Type visitClassifierContextCS(VitruvOCLParser.ClassifierContextCSContext ctx) {
     // Resolve context type (qualified or unqualified)
     Type contextType;
-    if (ctx.metamodel != null && ctx.className != null) {
+    if (ctx.contextTypeListCS() != null) {
+      // Context list {A, B} (#34); Pass 1 reported its problems
+      contextType = ContextTypes.resolve(ctx, symbolTable).type();
+    } else if (ctx.metamodel != null && ctx.className != null) {
       // Qualified: metamodel::ClassName
       String qualifiedName = ctx.metamodel.getText() + "::" + ctx.className.getText();
       contextType = symbolTable.lookupType(qualifiedName);
@@ -313,7 +325,7 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
       return Type.ERROR;
     }
 
-    if (contextType == null) {
+    if (contextType == null || contextType.isEnumType()) {
       return Type.ERROR; // Pass 1 already reported a precise error for this token
     }
 
@@ -459,9 +471,10 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
         // Forgotten logical operator between two expressions
         resultType = Type.ERROR;
       } else {
-        // Check Boolean conformance (handles both Boolean and !Boolean!)
+        // Check Boolean conformance (Boolean, !Boolean!, ?Boolean? — an empty result holds —
+        // and collections of Boolean)
         Type checkType =
-            specType.isSingleton() || specType.isCollection()
+            specType.isSingleton() || specType.isOptional() || specType.isCollection()
                 ? specType.getElementType()
                 : specType;
         if (!checkType.isConformantTo(Type.BOOLEAN)) {
@@ -1066,12 +1079,12 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
       return Type.BOOLEAN;
     }
 
-    if (!leftType.isConformantTo(Type.BOOLEAN)) {
+    if (!TypeResolver.unwrapToScalar(leftType).isConformantTo(Type.BOOLEAN)) {
       org.antlr.v4.runtime.Token ls = ctx.left.getStart();
       reportError(ls, "Left operand of 'implies' must be Boolean, got " + leftType);
     }
 
-    if (!rightType.isConformantTo(Type.BOOLEAN)) {
+    if (!TypeResolver.unwrapToScalar(rightType).isConformantTo(Type.BOOLEAN)) {
       // Try to find the unparsed navigation step right after ctx.right that caused the issue
       // (e.g. .reject(~, , , ...) that ANTLR couldn't parse due to extra commas).
       if (!syntaxRecovery.reportUnparsedCorrCallAfter(ctx.right)) {
@@ -1138,8 +1151,8 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
   public Type visitUnaryMinus(VitruvOCLParser.UnaryMinusContext ctx) {
     Type operandType = visit(ctx.operand);
 
-    // Only unwrap singletons ¡T!, not collections
-    Type baseType = operandType.isSingleton() ? operandType.getElementType() : operandType;
+    // Unwrap ¡T! and ¿T? (an empty operand gives an empty result), not collections
+    Type baseType = TypeResolver.unwrapToScalar(operandType);
 
     if (baseType.isCollection()) {
       reportError(ctx, "Unary minus requires numeric type, got " + operandType);
@@ -1177,8 +1190,8 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
   public Type visitLogicalNot(VitruvOCLParser.LogicalNotContext ctx) {
     Type operandType = visit(ctx.operand);
 
-    // Only unwrap singletons ¡T!, not collections
-    Type baseType = operandType.isSingleton() ? operandType.getElementType() : operandType;
+    // Unwrap ¡T! and ¿T? (an empty operand gives an empty result), not collections
+    Type baseType = TypeResolver.unwrapToScalar(operandType);
 
     if (baseType.isCollection()) {
       reportError(ctx, "Logical not requires Boolean type, got " + operandType);
@@ -1215,40 +1228,54 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
     // First try: EClass (metamodel::ClassName)
     EClass eClass = specification.resolveEClass(metamodel, className);
     if (eClass != null) {
-      Type metaclassType = Type.metaclassType(eClass);
-      nodeTypes.put(ctx, metaclassType);
-      receiverStack.push(metaclassType);
-      Type currentType = metaclassType;
-      for (VitruvOCLParser.NavigationChainCSContext nav : ctx.navigationChainCS()) {
-        currentType = visit(nav);
-        nodeTypes.put(nav, currentType);
-        receiverStack.pop();
-        receiverStack.push(currentType);
-      }
-      if (!ctx.navigationChainCS().isEmpty()) {
-        receiverStack.pop();
-      }
-      return currentType;
+      // In value position a type name is its EClass (#34): pkg::C.name, x.eClass() == pkg::C
+      Type baseType =
+          Type.metaclassType(
+              TypeNames.isClassValue(ctx)
+                  ? org.eclipse.emf.ecore.EcorePackage.Literals.ECLASS
+                  : eClass);
+      nodeTypes.put(ctx, baseType);
+      return typeNavigationChain(ctx, baseType);
     }
 
-    // Second try: Enum literal (EnumName::LiteralName)
+    // Second try: Enum literal (EnumName::LiteralName), possibly navigated (Color::RED.op())
     org.eclipse.emf.ecore.EEnum eEnum = specification.resolveEEnum(metamodel);
     if (eEnum != null) {
       org.eclipse.emf.ecore.EEnumLiteral literal = eEnum.getEEnumLiteral(className);
       if (literal != null) {
         Type enumType = Type.enumType(eEnum);
         nodeTypes.put(ctx, enumType);
-        return enumType;
+        return typeNavigationChain(ctx, enumType);
       }
     }
 
-    if (!specification.getAvailableMetamodels().contains(metamodel)) {
+    if (!specification.getAvailableMetamodels().contains(metamodel)
+        && !EcoreLookup.ECORE_METAMODEL.equals(metamodel)) {
       reportError(ctx.metamodel, "Unknown metamodel '" + metamodel + "'");
     } else {
       reportError(
           ctx.className, "Unknown class '" + className + "' in metamodel '" + metamodel + "'");
     }
     return Type.ERROR;
+  }
+
+  /**
+   * Types the navigation chain of a qualified name, starting from {@code baseType}.
+   *
+   * @return the type after the last step, {@code baseType} for an empty chain
+   */
+  private Type typeNavigationChain(VitruvOCLParser.PrefixedQualifiedContext ctx, Type baseType) {
+    Type currentType = baseType;
+    for (VitruvOCLParser.NavigationChainCSContext nav : ctx.navigationChainCS()) {
+      receiverStack.push(currentType);
+      try {
+        currentType = visit(nav);
+      } finally {
+        receiverStack.pop();
+      }
+      nodeTypes.put(nav, currentType);
+    }
+    return currentType;
   }
 
   // ==================== Navigation ====================
@@ -1264,7 +1291,65 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
     if (ctx.AT_PRE() != null) {
       return lifecycle.atPre(ctx);
     }
-    return visit(ctx.navigationTargetCS());
+    if (ctx.metaNavigationCS() != null) {
+      return typeShorthand(ctx, ctx.metaNavigationCS());
+    }
+    return typeStep(ctx, ctx.navigationTargetCS());
+  }
+
+  /** Types one navigation step {@code .target} on the receiver on top of the stack. */
+  private Type typeStep(ParserRuleContext step, VitruvOCLParser.NavigationTargetCSContext target) {
+    // values of statically unknown type (eGet results, #31) must be cast before use
+    if (mirrors.rejectsUseOfUnknown(target)) {
+      nodeTypes.put(step, Type.ERROR);
+      return Type.ERROR;
+    }
+    return visit(target);
+  }
+
+  /**
+   * Types the shorthand {@code x.#e1. … .en#} (#33) like its long form {@code
+   * x.introspect().e1. … .en[.element()]}, without rewriting the tree, so that every error points
+   * to the original text. The type of {@code x.introspect()} is recorded for the shorthand node,
+   * that of the whole step for {@code nav}.
+   */
+  private Type typeShorthand(
+      VitruvOCLParser.NavigationChainCSContext nav, VitruvOCLParser.MetaNavigationCSContext meta) {
+    if (nav.getParent() instanceof VitruvOCLParser.MetaNavigationCSContext) {
+      reportError(
+          meta.open,
+          "Nested '#…#' is not allowed: a '#…#' already navigates on the meta-level — write the"
+              + " steps without the inner '#', e.g. 'x.#eContainer().eContents()#'");
+      nodeTypes.put(nav, Type.ERROR);
+      return Type.ERROR;
+    }
+    if (mirrors.rejectsUseOfUnknown(meta)) {
+      nodeTypes.put(nav, Type.ERROR);
+      return Type.ERROR;
+    }
+    Type current = mirrors.openShorthand(meta, receiverStack.peek());
+    nodeTypes.put(meta, current);
+    if (current == Type.ERROR) {
+      nodeTypes.put(nav, Type.ERROR);
+      return Type.ERROR;
+    }
+    receiverStack.push(current);
+    try {
+      current = typeStep(meta.first, meta.first);
+      nodeTypes.put(meta.first, current);
+      for (VitruvOCLParser.NavigationChainCSContext step : meta.steps) {
+        receiverStack.pop();
+        receiverStack.push(current);
+        current = visit(step);
+        nodeTypes.put(step, current);
+      }
+    } finally {
+      receiverStack.pop();
+    }
+    Type result =
+        current == Type.ERROR ? Type.ERROR : MirrorOperationTyping.closeShorthand(current);
+    nodeTypes.put(nav, result);
+    return result;
   }
 
   /**
@@ -1373,6 +1458,26 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
    */
   private Type typeCheckPropertyAccess(
       Type receiverType, String propName, Token propertyNameToken) {
+    Type receiverMember =
+        receiverType.isCollection() ? receiverType.getElementType() : receiverType;
+    String unionError = ClassOperationTyping.unionFeatureError(receiverMember, propName);
+    if (unionError != null) {
+      reportError(propertyNameToken, unionError);
+      return Type.ERROR;
+    }
+    if (MirrorOperationTyping.isMirrorValued(receiverType)) {
+      reportError(
+          propertyNameToken,
+          "Cannot access model property '"
+              + propName
+              + "' on "
+              + receiverType
+              + ": a mirror only offers meta-level operations — use element() to return to the"
+              + " model level",
+          "element()." + propName);
+      return Type.ERROR;
+    }
+
     // Implicit collect for collections
     if (receiverType.isCollection()) {
       Type elemType = receiverType.getElementType();
@@ -1501,7 +1606,8 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
       condType = visit(exp);
     }
     if (condType != null && condType != Type.ERROR) {
-      Type condCheck = condType.isSingleton() ? condType.getElementType() : condType;
+      // ¿Boolean? is allowed: an empty condition takes the else branch
+      Type condCheck = TypeResolver.unwrapToScalar(condType);
       if (condCheck.isCollection() || !condCheck.isConformantTo(Type.BOOLEAN)) {
         reportError(ctx, "If condition must be Boolean, got " + condType);
       }
@@ -2066,6 +2172,12 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
     return iterators.reject(ctx);
   }
 
+  /** Type checks {@code closure()}; see {@link IteratorOperationTyping#closure}. */
+  @Override
+  public Type visitClosureOp(VitruvOCLParser.ClosureOpContext ctx) {
+    return iterators.closure(ctx);
+  }
+
   /** Type checks {@code collect()}; see {@link IteratorOperationTyping}. */
   @Override
   public Type visitCollectOp(VitruvOCLParser.CollectOpContext ctx) {
@@ -2203,6 +2315,26 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
   }
 
   // ==================== Metamodel Operations ====================
+  /** Type checks {@code allDirectInstances()}, see {@link MetamodelOperationTyping}. */
+  @Override
+  public Type visitAllDirectInstancesOp(VitruvOCLParser.AllDirectInstancesOpContext ctx) {
+    return metamodelOperations.allInstances(ctx, "allDirectInstances");
+  }
+
+  /**
+   * Type checks {@code allIndirectInstances()}, see {@link MetamodelOperationTyping#allInstances}.
+   */
+  @Override
+  public Type visitAllIndirectInstancesOp(VitruvOCLParser.AllIndirectInstancesOpContext ctx) {
+    return metamodelOperations.allInstances(ctx, "allIndirectInstances");
+  }
+
+  /** Type checks {@code oclIsIndirectKindOf(T)}, see {@link MetamodelOperationTyping}. */
+  @Override
+  public Type visitOclIsIndirectKindOfOp(VitruvOCLParser.OclIsIndirectKindOfOpContext ctx) {
+    return metamodelOperations.isIndirectKindOf(ctx);
+  }
+
   /** Type checks {@code allInstances()}. See {@link MetamodelOperationTyping#allInstances}. */
   @Override
   public Type visitAllInstancesOp(VitruvOCLParser.AllInstancesOpContext ctx) {
@@ -2819,6 +2951,16 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
 
   @Override
   public Type visitUnknownOpCS(VitruvOCLParser.UnknownOpCSContext ctx) {
+    // introspect(), element() and the mirror whitelist are not grammar keywords (#31)
+    java.util.Optional<Type> mirrorResult = mirrors.check(ctx);
+    if (mirrorResult.isPresent()) {
+      return mirrorResult.get();
+    }
+    // oclInstances(), oclSubtypes(), oclAllSubtypes() are no grammar keywords either (#34)
+    java.util.Optional<Type> classResult = classOperations.check(ctx);
+    if (classResult.isPresent()) {
+      return classResult.get();
+    }
     for (VitruvOCLParser.ExpCSContext arg : ctx.args) {
       visit(arg);
     }
@@ -2959,6 +3101,11 @@ public class TypeCheckVisitor extends AbstractPhaseVisitor<Type> {
     @Override
     public ScopeAnnotator scopes() {
       return scopeAnnotator;
+    }
+
+    @Override
+    public ModelAccess metamodels() {
+      return specification;
     }
   }
 }

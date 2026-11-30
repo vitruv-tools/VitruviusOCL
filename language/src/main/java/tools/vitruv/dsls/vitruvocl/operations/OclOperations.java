@@ -90,6 +90,8 @@ public final class OclOperations {
     add(NUMERIC, "mod", "divisor");
     // Classifier
     add(CLASSIFIER, "allInstances");
+    add(CLASSIFIER, "allDirectInstances");
+    add(CLASSIFIER, "allIndirectInstances");
     // Iterators
     add(ITERATOR, "select");
     add(ITERATOR, "reject");
@@ -101,6 +103,7 @@ public final class OclOperations {
     add(ITERATOR, "any");
     add(ITERATOR, "isUnique");
     add(ITERATOR, "sortedBy");
+    add(ITERATOR, "closure");
     add(ITERATOR, OclOperation.ITERATE);
     // String
     add(STRING, "concat", OTHER);
@@ -119,6 +122,7 @@ public final class OclOperations {
     add(STRING, "tokenize", "delimiters");
     // Type tests and casts
     add(TYPE, "oclIsKindOf", "type");
+    add(TYPE, "oclIsIndirectKindOf", "type");
     add(TYPE, "oclIsTypeOf", "type");
     add(TYPE, "oclAsType", "type");
   }

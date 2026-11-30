@@ -19,6 +19,7 @@ import org.antlr.v4.runtime.tree.ParseTree;
 import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EStructuralFeature;
 import tools.vitruv.dsls.vitruvocl.VitruvOCLParser;
+import tools.vitruv.dsls.vitruvocl.introspection.MirrorOperations;
 import tools.vitruv.dsls.vitruvocl.types.Type;
 
 /**
@@ -46,7 +47,8 @@ final class LifecycleTyping {
    *   <li>Only valid inside {@code post} blocks.
    *   <li>Must directly follow a property access — {@code self.attr@pre} is valid, bare {@code
    *       self@pre} is not, since there is no "old state" for a receiver that wasn't itself a
-   *       navigated feature.
+   *       navigated feature — or a meta-level navigation step (#31), e.g. {@code
+   *       self.introspect().eContents()@pre}; the type stays the same, mirrors included.
    * </ul>
    *
    * @param ctx the navigation chain node whose {@code AT_PRE()} terminal is non-null
@@ -58,7 +60,15 @@ final class LifecycleTyping {
       context.recordType(ctx, Type.ERROR);
       return Type.ERROR;
     }
-    if (!previousNavWasPropertyAccess(ctx)) {
+    if (previousNavWasShorthand(ctx)) {
+      context.error(
+          ctx.AT_PRE().getSymbol(),
+          "'@pre' cannot follow a '#…#' — write it inside, after the step whose pre-state is meant,"
+              + " e.g. 'self.#eContainer()@pre#' or 'self.#eClass().name@pre#'");
+      context.recordType(ctx, Type.ERROR);
+      return Type.ERROR;
+    }
+    if (!previousNavWasPropertyAccess(ctx) && !previousNavWasMetaLevelStep(ctx)) {
       context.error(
           ctx.AT_PRE().getSymbol(),
           "'@pre' must directly follow a property access, e.g. 'self.attr@pre'");
@@ -210,13 +220,48 @@ final class LifecycleTyping {
    */
   private static boolean previousNavWasPropertyAccess(
       VitruvOCLParser.NavigationChainCSContext ctx) {
+    return previousTarget(ctx) instanceof VitruvOCLParser.PropertyNavContext;
+  }
+
+  /** Whether the step directly before {@code ctx} is a shorthand {@code #…#} (#33). */
+  private static boolean previousNavWasShorthand(VitruvOCLParser.NavigationChainCSContext ctx) {
     List<VitruvOCLParser.NavigationChainCSContext> chain = enclosingNavigationChain(ctx);
     int idx = chain.indexOf(ctx);
-    if (idx <= 0) {
-      return false; // first step in the chain — no preceding property access
+    return idx > 0 && chain.get(idx - 1).metaNavigationCS() != null;
+  }
+
+  /**
+   * The navigation target of the step directly before {@code ctx}, or {@code null} if there is
+   * none (first step, or the previous step is no plain target, e.g. a {@code #…#} shorthand).
+   * Inside a shorthand {@code #first.s1. … #} the step before {@code s1} is {@code first}.
+   */
+  private static VitruvOCLParser.NavigationTargetCSContext previousTarget(
+      VitruvOCLParser.NavigationChainCSContext ctx) {
+    List<VitruvOCLParser.NavigationChainCSContext> chain = enclosingNavigationChain(ctx);
+    int idx = chain.indexOf(ctx);
+    if (idx > 0) {
+      return chain.get(idx - 1).navigationTargetCS();
     }
-    VitruvOCLParser.NavigationChainCSContext prev = chain.get(idx - 1);
-    return prev.navigationTargetCS() instanceof VitruvOCLParser.PropertyNavContext;
+    if (idx == 0 && ctx.getParent() instanceof VitruvOCLParser.MetaNavigationCSContext meta) {
+      return meta.first;
+    }
+    return null; // first step in the chain — no preceding property access
+  }
+
+  /**
+   * Whether the step before {@code @pre} is a meta-level navigation (#31): {@code introspect()} or
+   * a whitelisted mirror operation such as {@code eContainer()} or {@code eGet(f)}. Like a property
+   * access, it reads model state, so its pre-state value is well defined. {@code element()} is
+   * excluded: it only leaves the meta-level, like a bare {@code self@pre}.
+   */
+  private static boolean previousNavWasMetaLevelStep(
+      VitruvOCLParser.NavigationChainCSContext ctx) {
+    if (!(previousTarget(ctx) instanceof VitruvOCLParser.OperationNavContext op)
+        || !(op.operationCall() instanceof VitruvOCLParser.UnknownOperationContext call)) {
+      return false;
+    }
+    String name = call.unknownOpCS().opName.getText();
+    return MirrorOperations.INTROSPECT.equals(name) || MirrorOperations.isWhitelisted(name);
   }
 
   /**
@@ -231,6 +276,9 @@ final class LifecycleTyping {
     }
     if (parent instanceof VitruvOCLParser.PrefixedQualifiedContext p) {
       return p.navigationChainCS();
+    }
+    if (parent instanceof VitruvOCLParser.MetaNavigationCSContext meta) {
+      return meta.steps; // the steps after the first one inside '#…#' (#33)
     }
     return List.of();
   }

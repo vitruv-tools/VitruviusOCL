@@ -41,7 +41,8 @@ public interface OCLElementSource {
 
   /**
    * Wraps an already-materialized list as a source. Used to lift an eager base collection (e.g. a
-   * collection literal, or {@code allInstances()}'s result) into a lazy chain.
+   * collection literal, {@code allInstances()}'s or {@code eAllContents()}'s result) into a lazy
+   * chain.
    *
    * @param list the backing list; re-iterated fresh on every {@link #newIterator()} call
    * @return a source that replays {@code list} on every traversal

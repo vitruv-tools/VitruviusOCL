@@ -48,8 +48,8 @@ final class NumericOperationEvaluation {
     Value receiver = context.receiver();
     List<OCLElement> results = new ArrayList<>();
     for (OCLElement elem : receiver.getElements()) {
-      if (elem.tryGetInt() != null) {
-        results.add(new OCLElement.IntValue(Math.abs(elem.tryGetInt())));
+      if (elem.tryGetLong() != null) {
+        results.add(new OCLElement.IntValue(Math.abs(elem.tryGetLong())));
       } else if (elem.tryGetFloat() != null) {
         results.add(new OCLElement.FloatValue(Math.abs(elem.tryGetFloat())));
       } else if (elem.tryGetDouble() != null) {
@@ -145,8 +145,8 @@ final class NumericOperationEvaluation {
     if (receiver.isEmpty() || arg.isEmpty()) {
       return Value.empty(Type.INTEGER);
     }
-    Integer left = receiver.getElements().get(0).tryGetInt();
-    Integer right = arg.getElements().get(0).tryGetInt();
+    Long left = receiver.getElements().get(0).tryGetLong();
+    Long right = arg.getElements().get(0).tryGetLong();
     if (left == null || right == null) {
       return Value.empty(Type.INTEGER);
     }
@@ -180,8 +180,8 @@ final class NumericOperationEvaluation {
     if (receiver.isEmpty() || arg.isEmpty()) {
       return Value.empty(Type.INTEGER);
     }
-    Integer left = receiver.getElements().get(0).tryGetInt();
-    Integer right = arg.getElements().get(0).tryGetInt();
+    Long left = receiver.getElements().get(0).tryGetLong();
+    Long right = arg.getElements().get(0).tryGetLong();
     if (left == null || right == null) {
       return Value.empty(Type.INTEGER);
     }
@@ -200,12 +200,13 @@ final class NumericOperationEvaluation {
     Value receiver = context.receiver();
     List<OCLElement> results = new ArrayList<>();
     for (OCLElement elem : receiver.getElements()) {
-      if (elem.tryGetInt() != null) {
+      if (elem.tryGetLong() != null) {
         results.add(elem);
       } else if (OCLElement.isNumeric(elem)) {
         double value = rounding.applyAsDouble(elem.toDoubleValue());
-        if (!Double.isNaN(value) && value >= Integer.MIN_VALUE && value <= Integer.MAX_VALUE) {
-          results.add(new OCLElement.IntValue((int) value));
+        // (double) Long.MAX_VALUE is 2^63, which no longer fits: hence the strict upper bound
+        if (!Double.isNaN(value) && value >= Long.MIN_VALUE && value < 0x1p63) {
+          results.add(new OCLElement.IntValue((long) value));
         }
       }
     }

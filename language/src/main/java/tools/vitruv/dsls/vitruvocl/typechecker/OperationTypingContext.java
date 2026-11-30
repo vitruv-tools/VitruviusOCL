@@ -15,6 +15,7 @@ package tools.vitruv.dsls.vitruvocl.typechecker;
 
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.Token;
+import tools.vitruv.dsls.vitruvocl.model.ModelAccess;
 import tools.vitruv.dsls.vitruvocl.symboltable.ScopeAnnotator;
 import tools.vitruv.dsls.vitruvocl.symboltable.SymbolTable;
 import tools.vitruv.dsls.vitruvocl.symboltable.VariableSymbol;
@@ -74,4 +75,7 @@ interface OperationTypingContext {
 
   /** Returns the scope annotations recorded by Pass 1 ({@code SymbolTableBuilder}). */
   ScopeAnnotator scopes();
+
+  /** Returns the registered metamodels, or {@code null} if none are known. */
+  ModelAccess metamodels();
 }

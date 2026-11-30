@@ -100,6 +100,10 @@ final class RelevantInstanceResolver {
             && delta.structurallyRemovedObjects().isEmpty())) {
       return Relevance.fullExtension();
     }
+    if (plan.linguisticReads().touchesLinguisticReads(delta)) {
+      // containment and reflective reads (#35) have no traceable path back to the instances
+      return Relevance.fullExtension();
+    }
 
     for (ModelEvent event : delta.events()) {
       if (event.feature() == null || event.object() == null) {

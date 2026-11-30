@@ -82,7 +82,10 @@ final class IteratorOperationTyping {
         ctx.body,
         "select",
         bodyType -> {
-          Type checkType = bodyType.isCollection() ? bodyType.getElementType() : bodyType;
+          Type checkType =
+              bodyType.isCollection() || bodyType.isOptional()
+                  ? bodyType.getElementType()
+                  : bodyType;
 
           if (!checkType.isConformantTo(Type.BOOLEAN)) {
             context.error(ctx, "select body must return Boolean");
@@ -197,11 +200,16 @@ final class IteratorOperationTyping {
             return Type.ERROR;
           }
 
-          // element type from the body; ¡T! unwraps to T (collection bodies stay nested and are
-          // flattened explicitly with flatten())
-          Type resultElemType = bodyType.isSingleton() ? bodyType.getElementType() : bodyType;
+          // element type from the body; ¡U! and ¿U? unwrap to U — the evaluator adds the body's
+          // 0 or 1 values — (collection bodies stay nested and are flattened with flatten())
+          Type resultElemType =
+              bodyType.isSingleton() || bodyType.isOptional()
+                  ? bodyType.getElementType()
+                  : bodyType;
           Type resultType;
-          if (receiverType.isSingleton()) {
+          if (receiverType.isSingleton() && bodyType.isOptional()) {
+            resultType = Type.optional(resultElemType); // ¡T! with a ¿U? body → ¿U?
+          } else if (receiverType.isSingleton()) {
             resultType = Type.singleton(resultElemType); // ¡T! → ¡U!
           } else if (receiverType.isOptional()) {
             resultType = Type.optional(resultElemType); // ¿T? → ¿U?
@@ -210,6 +218,65 @@ final class IteratorOperationTyping {
           } else {
             resultType = Type.bag(resultElemType); // Set/Bag → Bag: results may repeat
           }
+          context.recordType(ctx, resultType);
+          return resultType;
+        });
+  }
+
+  /**
+   * Type checks {@code src.closure(x | body)} (OCL 2.4): the body must yield elements of the
+   * source's element type {@code T} — a {@code T}, a {@code ¿T?} or a collection of {@code T}, one
+   * level only — as it is applied again to everything it yields. The result is {@code
+   * OrderedSet(T)} for an ordered, singleton or optional source (depth-first pre-order) and {@code
+   * Set(T)} otherwise.
+   *
+   * @param ctx the closure operation node
+   * @return the result type, or {@link Type#ERROR}
+   */
+  Type closure(VitruvOCLParser.ClosureOpContext ctx) {
+    Type receiverType = context.receiver();
+    if (receiverType == Type.ERROR) {
+      return Type.ERROR; // already reported upstream
+    }
+    if (!receiverType.isExplicitCollectionType()) {
+      context.error(ctx, "'closure' requires a collection, ¡T!, or ¿T? receiver");
+      return Type.ERROR;
+    }
+    List<String> iterVars = new ArrayList<>();
+    if (ctx.iteratorVars != null) {
+      for (TerminalNode id : ctx.iteratorVarList().ID()) {
+        iterVars.add(id.getText());
+      }
+    }
+    if (iterVars.size() != 1) {
+      context.error(
+          ctx, "closure requires exactly one iterator variable, e.g. 'closure(x | x.next)'");
+      return Type.ERROR;
+    }
+    Type elemType = receiverType.getElementType();
+    Type iterVarType = normalizeToSingleton(elemType);
+    return checkInIteratorScope(
+        ctx,
+        iterVars,
+        iterVarType,
+        ctx.body,
+        "closure",
+        bodyType -> {
+          // one level: T, ¡T!, ¿T? or Collection(T); a nested collection is no element of T
+          Type bodyElement =
+              bodyType.getElementType() != null ? bodyType.getElementType() : bodyType;
+          if (!bodyElement.isConformantTo(elemType)) {
+            context.error(
+                ctx.body,
+                "closure body must yield elements of the source's element type "
+                    + elemType
+                    + " (it is applied again to what it yields), got "
+                    + bodyType);
+            return Type.ERROR;
+          }
+          boolean ordered =
+              receiverType.isOrdered() || receiverType.isSingleton() || receiverType.isOptional();
+          Type resultType = ordered ? Type.orderedSet(elemType) : Type.set(elemType);
           context.recordType(ctx, resultType);
           return resultType;
         });
@@ -387,7 +454,10 @@ final class IteratorOperationTyping {
         ctx.body,
         "one",
         bodyType -> {
-          Type checkType = bodyType.isCollection() ? bodyType.getElementType() : bodyType;
+          Type checkType =
+              bodyType.isCollection() || bodyType.isOptional()
+                  ? bodyType.getElementType()
+                  : bodyType;
           if (!checkType.isConformantTo(Type.BOOLEAN)) {
             context.error(ctx, "one() predicate must return Boolean");
           }
@@ -428,7 +498,10 @@ final class IteratorOperationTyping {
         ctx.body,
         "any",
         bodyType -> {
-          Type checkType = bodyType.isCollection() ? bodyType.getElementType() : bodyType;
+          Type checkType =
+              bodyType.isCollection() || bodyType.isOptional()
+                  ? bodyType.getElementType()
+                  : bodyType;
           if (!checkType.isConformantTo(Type.BOOLEAN)) {
             context.error(ctx, "any() predicate must return Boolean");
           }
@@ -518,7 +591,7 @@ final class IteratorOperationTyping {
         "sortedBy",
         bodyType -> {
           // body should return something comparable (numeric or string)
-          Type checkType = bodyType.isSingleton() ? bodyType.getElementType() : bodyType;
+          Type checkType = TypeResolver.unwrapToScalar(bodyType); // ¡T! or ¿T?
           if (checkType != Type.ANY
               && !TypeResolver.isNumeric(checkType)
               && !checkType.isConformantTo(Type.STRING)

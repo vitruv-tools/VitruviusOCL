@@ -124,6 +124,9 @@ public final class ConstraintAnalysis {
     if (levelOne != Decision.EVALUATE_READ_SET_HIT || pseSet == null || hasViolationsOrFailure) {
       return levelOne;
     }
+    if (readSet.touchesLinguisticReads(delta)) {
+      return levelOne; // linguistic navigation (#35) has no polarity: every hit may violate
+    }
     return pseSet.matches(delta) ? Decision.EVALUATE_PSE_HIT : Decision.SKIP_NO_PSE;
   }
 
@@ -192,6 +195,9 @@ public final class ConstraintAnalysis {
       }
     }
     if (!delta.structurallyAffectedClasses().isEmpty() && readSet.unknownExtension()) {
+      return true;
+    }
+    if (readSet.touchesLinguisticReads(delta)) {
       return true;
     }
     for (EClass type : readSet.extensionTypes()) {

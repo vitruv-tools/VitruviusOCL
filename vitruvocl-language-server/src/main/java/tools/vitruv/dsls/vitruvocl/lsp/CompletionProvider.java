@@ -17,7 +17,7 @@ import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.antlr.v4.runtime.tree.ParseTree;
-import org.antlr.v4.runtime.tree.ParseTreeProperty;
+import org.antlr.v4.runtime.tree.TerminalNode;
 import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EClassifier;
 import org.eclipse.emf.ecore.EPackage;
@@ -26,10 +26,12 @@ import org.eclipse.lsp4j.CompletionItem;
 import org.eclipse.lsp4j.CompletionItemKind;
 import org.eclipse.lsp4j.InsertTextFormat;
 import org.eclipse.lsp4j.Position;
+import tools.vitruv.dsls.vitruvocl.VitruvOCLParser;
 import tools.vitruv.dsls.vitruvocl.adapter.emf.MetamodelWrapper;
 import tools.vitruv.dsls.vitruvocl.operations.OclOperation;
 import tools.vitruv.dsls.vitruvocl.operations.OclOperation.Family;
 import tools.vitruv.dsls.vitruvocl.operations.OclOperations;
+import tools.vitruv.dsls.vitruvocl.typechecker.ClassOperationTyping;
 import tools.vitruv.dsls.vitruvocl.types.Type;
 
 /**
@@ -132,6 +134,7 @@ public class CompletionProvider {
             () -> packageClassNameCompletions(textBefore),
             () -> classFeatureCompletions(textBefore),
             () -> selfFeatureCompletions(textBefore, documentText, cursor),
+            () -> shorthandOpenCompletions(textBefore, cursor, lastAnalysis),
             () -> dotCompletions(textBefore, cursor, lastAnalysis));
 
     for (Supplier<Optional<List<CompletionItem>>> candidate : candidates) {
@@ -290,6 +293,38 @@ public class CompletionProvider {
   }
 
   /**
+   * {@code x.#} — the shorthand {@code #…#} (#33) opens the meta-level on {@code x}, so its first
+   * step is a mirror operation (offered if {@code x} holds model elements).
+   */
+  private Optional<List<CompletionItem>> shorthandOpenCompletions(
+      String textBefore, Position cursor, DocumentAnalysis lastAnalysis) {
+    if (!textBefore.endsWith("#")) {
+      return Optional.empty();
+    }
+    if (!textBefore.endsWith(".#")) {
+      return Optional.of(List.of()); // the closing '#' (or a stray one): nothing to complete
+    }
+    if (lastAnalysis == null || lastAnalysis.getNodeTypes() == null) {
+      return Optional.of(MirrorCompletions.mirrorOperationItems());
+    }
+    // the receiver ends just before ".#"
+    int receiverEnd = cursor.getCharacter() - 3;
+    if (receiverEnd < 0) {
+      return Optional.of(List.of());
+    }
+    ParseTree node = NodeFinder.findAt(lastAnalysis.getTree(), cursor.getLine(), receiverEnd);
+    for (ParseTree current = node; current != null; current = current.getParent()) {
+      Type type = lastAnalysis.getNodeTypes().get(current);
+      if (type != null) {
+        Type member = type.isCollection() ? type.getElementType() : type;
+        return Optional.of(
+            member.isMetaclassType() ? MirrorCompletions.mirrorOperationItems() : List.of());
+      }
+    }
+    return Optional.of(MirrorCompletions.mirrorOperationItems());
+  }
+
+  /**
    * {@code expr.} → look up the type of the receiver from the last analysis. Returns empty if
    * there is no last analysis to consult (the caller then falls through to top-level items).
    */
@@ -416,6 +451,10 @@ public class CompletionProvider {
 
     // eClass.getEAllStructuralFeatures() includes inherited features.
     for (EStructuralFeature feature : eClass.getEAllStructuralFeatures()) {
+      if (ClassOperationTyping.unionFeatureError(Type.metaclassType(eClass), feature.getName())
+          != null) {
+        continue; // a feature of a context list {A, B} with different types (#34)
+      }
       CompletionItem item = new CompletionItem(feature.getName());
       item.setKind(CompletionItemKind.Field);
 
@@ -458,6 +497,15 @@ public class CompletionProvider {
       item.setInsertTextFormat(InsertTextFormat.Snippet);
       items.add(item);
     }
+    // Linguistic navigation (#31): enter the Ecore meta-level
+    items.add(MirrorCompletions.introspectItem());
+    // the type of the object, as in plain OCL (#34): its class
+    CompletionItem oclType = new CompletionItem("oclType()");
+    oclType.setFilterText("oclType");
+    oclType.setKind(CompletionItemKind.Method);
+    oclType.setDetail("oclType() : ecore::EClass");
+    oclType.setInsertText("oclType()");
+    items.add(oclType);
 
     return items;
   }
@@ -664,25 +712,45 @@ public class CompletionProvider {
       return List.of();
     }
 
-    ParseTreeProperty<Type> nodeTypes = analysis.getNodeTypes();
     ParseTree node =
         NodeFinder.findAt(analysis.getTree(), beforeDot.getLine(), beforeDot.getCharacter());
-
-    while (node != null) {
-      Type type = nodeTypes.get(node);
-      if (type != null) {
-        if (type.isCollection()) {
-          return collectionOpItems();
-        }
-        // Singleton metaclass type — offer its structural features.
-        if (type.isMetaclassType() && type.getEClass() != null) {
-          return featuresFor(type.getEClass());
-        }
-        break;
-      }
-      node = node.getParent();
+    // after the closing '#' of a shorthand (#33) the whole step counts, not its mirror inside
+    if (node instanceof TerminalNode terminal
+        && node.getParent() instanceof VitruvOCLParser.MetaNavigationCSContext meta
+        && terminal.getSymbol() == meta.close) {
+      node = meta.getParent();
     }
 
+    // only the type of the nearest annotated node counts
+    Type type = NodeFinder.firstAnnotatedType(node, analysis.getNodeTypes());
+    return type == null ? List.of() : completionsFor(type);
+  }
+
+  /** The completions after a {@code .} that follows an expression of type {@code type}. */
+  private List<CompletionItem> completionsFor(Type type) {
+    // eGet(f) results (#31): cast first, only cast-free operations otherwise
+    if (type.isUnknownValued()) {
+      return MirrorCompletions.unknownValueItems(collectionOpItems());
+    }
+    // Mirrors (#31): meta-level operations, element-wise for collections of mirrors
+    if (MirrorCompletions.isMirrorValued(type)) {
+      List<CompletionItem> items = MirrorCompletions.mirrorOperationItems();
+      if (type.isCollection()) {
+        items.addAll(collectionOpItems());
+      }
+      return items;
+    }
+    if (type.isCollection()) {
+      List<CompletionItem> items = collectionOpItems();
+      if (type.getElementType().isMetaclassType()) {
+        items.add(MirrorCompletions.introspectItem());
+      }
+      return items;
+    }
+    // Singleton metaclass type — offer its structural features.
+    if (type.isMetaclassType() && type.getEClass() != null) {
+      return featuresFor(type.getEClass());
+    }
     return List.of();
   }
 

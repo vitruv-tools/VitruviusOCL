@@ -67,7 +67,7 @@ final class StringOperationEvaluation {
 
     Value arg = context.evaluate(ctx.arg);
     if (arg.isEmpty()) {
-      return receiver;
+      return Value.empty(Type.optional(Type.STRING)); // an empty operand: empty result
     }
 
     String argStr = arg.getElements().get(0).tryGetString();
@@ -90,6 +90,9 @@ final class StringOperationEvaluation {
    */
   Value length(VitruvOCLParser.LengthOpContext ctx) {
     Value receiver = context.receiver();
+    if (receiver.isEmpty()) {
+      return Value.empty(Type.optional(Type.INTEGER)); // ¿String? receiver without value
+    }
     if (receiver.size() == 1) {
       String str = receiver.getElements().get(0).tryGetString();
       if (str != null) {
@@ -118,21 +121,24 @@ final class StringOperationEvaluation {
     Value startVal = context.evaluate(ctx.start);
     Value endVal = context.evaluate(ctx.end);
 
-    if (startVal.isEmpty() || endVal.isEmpty()) {
-      return Value.of(List.of(), Type.STRING);
+    if (receiver.isEmpty() || startVal.isEmpty() || endVal.isEmpty()) {
+      return Value.empty(Type.optional(Type.STRING));
     }
 
-    int start = ((OCLElement.IntValue) startVal.getElements().get(0)).value();
-    int end = ((OCLElement.IntValue) endVal.getElements().get(0)).value();
+    // bounds that are no integers fail here, see ErrorFreeAnalysis; long bounds beyond any
+    // string's length are simply out of bounds
+    long start = ((OCLElement.IntValue) startVal.getElements().get(0)).value();
+    long end = ((OCLElement.IntValue) endVal.getElements().get(0)).value();
 
     List<OCLElement> results = new ArrayList<>();
     for (OCLElement elem : receiver.getElements()) {
       if (elem instanceof OCLElement.StringValue(String str)) {
-        int javaStart = start - 1;
-        int javaEnd = end;
+        long javaStart = start - 1;
+        long javaEnd = end;
 
         if (javaStart >= 0 && javaEnd <= str.length() && javaStart < javaEnd) {
-          results.add(new OCLElement.StringValue(str.substring(javaStart, javaEnd)));
+          results.add(
+              new OCLElement.StringValue(str.substring((int) javaStart, (int) javaEnd)));
         }
       }
     }
@@ -201,7 +207,7 @@ final class StringOperationEvaluation {
   Value indexOf(VitruvOCLParser.IndexOfOpContext ctx) {
     Value receiver = context.receiver();
     if (receiver.isEmpty()) {
-      return Value.intValue(0);
+      return Value.empty(Type.optional(Type.INTEGER));
     }
 
     String str = receiver.getElements().get(0).tryGetString();
@@ -211,7 +217,7 @@ final class StringOperationEvaluation {
 
     Value arg = context.evaluate(ctx.arg);
     if (arg.isEmpty()) {
-      return Value.intValue(0);
+      return Value.empty(Type.optional(Type.INTEGER));
     }
 
     String searchStr = arg.getElements().get(0).tryGetString();
@@ -238,7 +244,7 @@ final class StringOperationEvaluation {
   Value equalsIgnoreCase(VitruvOCLParser.EqualsIgnoreCaseOpContext ctx) {
     Value receiver = context.receiver();
     if (receiver.isEmpty()) {
-      return Value.boolValue(false);
+      return Value.empty(Type.optional(Type.BOOLEAN));
     }
 
     String str = receiver.getElements().get(0).tryGetString();
@@ -248,7 +254,7 @@ final class StringOperationEvaluation {
 
     Value arg = context.evaluate(ctx.arg);
     if (arg.isEmpty()) {
-      return Value.boolValue(false);
+      return Value.empty(Type.optional(Type.BOOLEAN));
     }
 
     String compareStr = arg.getElements().get(0).tryGetString();
@@ -262,7 +268,7 @@ final class StringOperationEvaluation {
   /**
    * Evaluates the {@code toInteger()} conversion operation on a String receiver.
    *
-   * <p>Parses the receiver string as a decimal integer using {@link Integer#parseInt}, trimming
+   * <p>Parses the receiver string as a decimal integer using {@link Long#parseLong}, trimming
    * leading and trailing whitespace before parsing. The result is returned as an {@code INTEGER}
    * singleton.
    *
@@ -283,7 +289,7 @@ final class StringOperationEvaluation {
       return Value.empty(Type.INTEGER);
     }
     try {
-      return Value.intValue(Integer.parseInt(str.trim()));
+      return Value.intValue(Long.parseLong(str.trim()));
     } catch (NumberFormatException e) {
       return Value.empty(Type.INTEGER); // unparsable: "no object", like div by zero
     }
@@ -365,7 +371,7 @@ final class StringOperationEvaluation {
   Value matches(VitruvOCLParser.MatchesOpContext ctx) {
     Value receiver = context.receiver();
     if (receiver.isEmpty()) {
-      return Value.boolValue(false);
+      return Value.empty(Type.optional(Type.BOOLEAN));
     }
     String str = receiver.getElements().get(0).tryGetString();
     if (str == null) {
@@ -373,7 +379,7 @@ final class StringOperationEvaluation {
     }
     Value argVal = context.evaluate(ctx.arg);
     if (argVal.isEmpty()) {
-      return Value.boolValue(false);
+      return Value.empty(Type.optional(Type.BOOLEAN));
     }
     String pattern = argVal.getElements().get(0).tryGetString();
     if (pattern == null) {
@@ -415,7 +421,7 @@ final class StringOperationEvaluation {
     Value patternVal = context.evaluate(ctx.pattern);
     Value replacementVal = context.evaluate(ctx.replacement);
     if (patternVal.isEmpty() || replacementVal.isEmpty()) {
-      return receiver;
+      return Value.empty(Type.optional(Type.STRING));
     }
     String pattern = patternVal.getElements().get(0).tryGetString();
     String replacement = replacementVal.getElements().get(0).tryGetString();
@@ -453,7 +459,7 @@ final class StringOperationEvaluation {
     Value patternVal = context.evaluate(ctx.pattern);
     Value replacementVal = context.evaluate(ctx.replacement);
     if (patternVal.isEmpty() || replacementVal.isEmpty()) {
-      return receiver;
+      return Value.empty(Type.optional(Type.STRING));
     }
     String pattern = patternVal.getElements().get(0).tryGetString();
     String replacement = replacementVal.getElements().get(0).tryGetString();

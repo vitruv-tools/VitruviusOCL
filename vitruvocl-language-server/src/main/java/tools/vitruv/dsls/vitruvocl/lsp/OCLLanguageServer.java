@@ -31,6 +31,7 @@ import org.eclipse.lsp4j.InitializeResult;
 import org.eclipse.lsp4j.InitializedParams;
 import org.eclipse.lsp4j.Registration;
 import org.eclipse.lsp4j.RegistrationParams;
+import org.eclipse.lsp4j.SemanticTokensWithRegistrationOptions;
 import org.eclipse.lsp4j.ServerCapabilities;
 import org.eclipse.lsp4j.SetTraceParams;
 import org.eclipse.lsp4j.SignatureHelpOptions;
@@ -89,6 +90,15 @@ public class OCLLanguageServer implements LanguageServer, LanguageClientAware {
     textDocumentService.setClient(client);
   }
 
+  /** Whether the client lets the server ask it to re-request semantic tokens after an analysis. */
+  private static boolean supportsSemanticTokensRefresh(InitializeParams params) {
+    return params.getCapabilities() != null
+        && params.getCapabilities().getWorkspace() != null
+        && params.getCapabilities().getWorkspace().getSemanticTokens() != null
+        && Boolean.TRUE.equals(
+            params.getCapabilities().getWorkspace().getSemanticTokens().getRefreshSupport());
+  }
+
   @Override
   public CompletableFuture<InitializeResult> initialize(InitializeParams params) {
     // Load all .ecore files found in the workspace so the type checker can resolve metamodel refs.
@@ -101,7 +111,7 @@ public class OCLLanguageServer implements LanguageServer, LanguageClientAware {
 
     // Completion: trigger on '.' (property access) and ':' (detects '::' namespace separator).
     CompletionOptions completionOptions = new CompletionOptions();
-    completionOptions.setTriggerCharacters(List.of(".", ":", "@", " "));
+    completionOptions.setTriggerCharacters(List.of(".", ":", "@", " ", "#"));
     completionOptions.setResolveProvider(false);
     caps.setCompletionProvider(completionOptions);
 
@@ -124,6 +134,13 @@ public class OCLLanguageServer implements LanguageServer, LanguageClientAware {
 
     // Code actions: Quick Fix for unknown operations ("did you mean?" replace).
     caps.setCodeActionProvider(Either.forLeft(true));
+
+    // Semantic tokens: the Ecore meta-level (introspect()…, #…#) gets a color of its own.
+    SemanticTokensWithRegistrationOptions semanticTokens =
+        new SemanticTokensWithRegistrationOptions(MetaLevelTokens.LEGEND);
+    semanticTokens.setFull(true);
+    caps.setSemanticTokensProvider(semanticTokens);
+    textDocumentService.setSemanticTokensRefresh(supportsSemanticTokensRefresh(params));
 
     return CompletableFuture.completedFuture(new InitializeResult(caps));
   }

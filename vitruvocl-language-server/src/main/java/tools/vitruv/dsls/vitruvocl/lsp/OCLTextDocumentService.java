@@ -47,6 +47,8 @@ import org.eclipse.lsp4j.LocationLink;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.PublishDiagnosticsParams;
 import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.SemanticTokens;
+import org.eclipse.lsp4j.SemanticTokensParams;
 import org.eclipse.lsp4j.SignatureHelp;
 import org.eclipse.lsp4j.SignatureHelpParams;
 import org.eclipse.lsp4j.SymbolInformation;
@@ -72,6 +74,9 @@ public class OCLTextDocumentService implements TextDocumentService {
   private static final long DEBOUNCE_MS = 200;
 
   private LanguageClient client;
+
+  /** Whether the client supports {@code workspace/semanticTokens/refresh}. */
+  private volatile boolean semanticTokensRefresh;
   private final DocumentAnalyzer analyzer;
   private final CompletionProvider completionProvider;
   private final HoverProvider hoverProvider;
@@ -255,6 +260,23 @@ public class OCLTextDocumentService implements TextDocumentService {
   // Inlay hints
   // ---------------------------------------------------------------------------
 
+  /**
+   * Whether the client supports {@code workspace/semanticTokens/refresh}; then every finished
+   * analysis asks it to re-request the semantic tokens, which depend on the analysis.
+   *
+   * @param supported whether the client announced refresh support
+   */
+  void setSemanticTokensRefresh(boolean supported) {
+    this.semanticTokensRefresh = supported;
+  }
+
+  /** The meta-level tokens of the document's last analysis, see {@link MetaLevelTokens}. */
+  @Override
+  public CompletableFuture<SemanticTokens> semanticTokensFull(SemanticTokensParams params) {
+    DocumentAnalysis analysis = analyses.get(params.getTextDocument().getUri());
+    return CompletableFuture.completedFuture(MetaLevelTokens.of(analysis));
+  }
+
   @Override
   public CompletableFuture<List<InlayHint>> inlayHint(InlayHintParams params) {
     String uri = params.getTextDocument().getUri();
@@ -290,6 +312,9 @@ public class OCLTextDocumentService implements TextDocumentService {
         analyses.put(uri, analysis);
         if (client != null) {
           client.publishDiagnostics(new PublishDiagnosticsParams(uri, analysis.getDiagnostics()));
+          if (semanticTokensRefresh) {
+            client.refreshSemanticTokens();
+          }
         }
       }
     } catch (StackOverflowError e) {

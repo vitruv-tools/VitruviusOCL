@@ -41,6 +41,29 @@
         "path": "./syntaxes/vitruvocl.tmLanguage.json"
       }
     ],
+    "semanticTokenTypes": [
+      {
+        "id": "metaLevel",
+        "description": "Linguistic navigation on the Ecore meta-level: introspect() … element() and the shorthand #…#"
+      }
+    ],
+    "semanticTokenModifiers": [
+      {
+        "id": "frame",
+        "description": "The two '#' that frame a shorthand x.#…# for linguistic navigation"
+      }
+    ],
+    "semanticTokenScopes": [
+      {
+        "language": "vitruvocl",
+        "scopes": {
+          "metaLevel": [
+            "meta.level.vitruvocl",
+            "entity.name.function.preprocessor"
+          ]
+        }
+      }
+    ],
     "themes": [
       {
         "label": "VitruvOCL Dark",
@@ -133,6 +156,73 @@
           ],
           "default": "online",
           "description": "Whether metamodels that a Maven project only gets from its dependencies (e.g. PCM) are found by running Maven (mvn dependency:build-classpath)."
+        }
+      }
+    },
+    "configurationDefaults": {
+      "[vitruvocl]": {
+        "editor.semanticHighlighting.enabled": true
+      },
+      "editor.semanticTokenColorCustomizations": {
+        "rules": {
+          "metaLevel": {
+            "foreground": "#D2691E",
+            "italic": true
+          },
+          "metaLevel.frame": {
+            "foreground": "#E8894A",
+            "italic": false
+          }
+        },
+        "[VitruvOCL Dark]": {
+          "rules": {
+            "metaLevel": {
+              "foreground": "#fab387",
+              "italic": true
+            },
+            "metaLevel.frame": {
+              "foreground": "#fdd0ad",
+              "italic": false
+            }
+          }
+        }
+      },
+      "editor.tokenColorCustomizations": {
+        "textMateRules": [
+          {
+            "name": "VitruvOCL meta-level (before the language server's semantic tokens arrive)",
+            "scope": ["support.function.meta.vitruvocl", "meta.level.vitruvocl"],
+            "settings": {
+              "foreground": "#D2691E",
+              "fontStyle": "italic"
+            }
+          },
+          {
+            "name": "VitruvOCL frame '#' of the shorthand x.#…#",
+            "scope": "keyword.operator.meta.vitruvocl",
+            "settings": {
+              "foreground": "#E8894A",
+              "fontStyle": ""
+            }
+          }
+        ],
+        "[VitruvOCL Dark]": {
+          "textMateRules": [
+            {
+              "scope": ["support.function.meta.vitruvocl", "meta.level.vitruvocl"],
+              "settings": {
+                "foreground": "#fab387",
+                "fontStyle": "italic"
+              }
+            },
+            {
+              "scope": "keyword.operator.meta.vitruvocl",
+              "settings": {
+                "foreground": "#fdd0ad",
+                "fontStyle": ""
+              }
+            }
+          ]
         }
       }
     }
