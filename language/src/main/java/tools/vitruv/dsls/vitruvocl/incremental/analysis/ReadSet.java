@@ -19,6 +19,7 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import org.eclipse.emf.ecore.EClass;
+import tools.vitruv.dsls.vitruvocl.incremental.delta.TransactionDelta;
 
 /**
  * Everything a constraint can read from the model, independent of event direction (incremental
@@ -30,6 +31,12 @@ import org.eclipse.emf.ecore.EClass;
  *     type (OclAny etc.); such a name is read on <em>every</em> class
  * @param extensionTypes classes whose extension (set and order of instances) the constraint
  *     iterates: the context types and every {@code allInstances()} receiver
+ * @param containmentReads classes whose containment linguistic navigation reads (#35): {@code
+ *     eContainer()}, {@code eContainingFeature()} and {@code eContents()} on their instances,
+ *     {@code ecore::EObject} for {@code eAllContents()}/{@code eResource()}; a containment change
+ *     whose parent or child conforms to one of them counts
+ * @param reflectiveFeatureReads classes on whose instances {@code eGet(f)}/{@code eIsSet(f)} read
+ *     a feature only known at runtime: a change of any feature of such an instance counts
  * @param unknownExtension {@code allInstances()} on a receiver whose class could not be determined
  *     statically, or a context type that could not be resolved — every structural event counts
  * @param usesCorrespondence uses {@code ~}, {@code select/reject/exists(~ …)}
@@ -44,6 +51,8 @@ public record ReadSet(
     Map<String, Set<EClass>> typedFeatureReads,
     Set<String> untypedFeatureReads,
     Set<EClass> extensionTypes,
+    Set<EClass> containmentReads,
+    Set<EClass> reflectiveFeatureReads,
     boolean unknownExtension,
     boolean usesCorrespondence,
     boolean usesPre,
@@ -60,6 +69,9 @@ public record ReadSet(
     typedFeatureReads = Collections.unmodifiableMap(copy);
     untypedFeatureReads = Collections.unmodifiableSet(new LinkedHashSet<>(untypedFeatureReads));
     extensionTypes = Collections.unmodifiableSet(new LinkedHashSet<>(extensionTypes));
+    containmentReads = Collections.unmodifiableSet(new LinkedHashSet<>(containmentReads));
+    reflectiveFeatureReads =
+        Collections.unmodifiableSet(new LinkedHashSet<>(reflectiveFeatureReads));
   }
 
   /**
@@ -70,6 +82,16 @@ public record ReadSet(
    */
   public boolean requiresFullEvaluation() {
     return usesPre || usesLifecycle || isPrePost || hasErrorNodes || readsUnrecordedFeature;
+  }
+
+  /**
+   * Whether {@code delta} touches a read of linguistic navigation (#35): a containment change seen
+   * by a containment read, or any feature change seen by a reflective read. Such a hit is not
+   * narrowed by polarity (level 2) and re-evaluates the whole extension (level 3).
+   */
+  public boolean touchesLinguisticReads(TransactionDelta delta) {
+    return delta.touchesContainmentOf(containmentReads)
+        || delta.touchesAnyFeatureOf(reflectiveFeatureReads);
   }
 
   /** Whether {@code featureName} is read at all (typed or untyped). */

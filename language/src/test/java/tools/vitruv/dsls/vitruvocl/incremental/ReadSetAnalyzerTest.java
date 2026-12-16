@@ -20,7 +20,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Set;
 import org.eclipse.emf.ecore.EClass;
+import org.eclipse.emf.ecore.EcorePackage;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.vitruv.dsls.vitruvocl.incremental.analysis.ReadSet;
 import tools.vitruv.dsls.vitruvocl.incremental.support.EdgeFixture;
 
@@ -116,6 +120,112 @@ class ReadSetAnalyzerTest {
             .requiresFullEvaluation());
     assertFalse(
         readSet("context edge::Item inv: @message \"{self.name}\" self.value >= 0")
+            .requiresFullEvaluation());
+  }
+
+  /**
+   * Linguistic navigation (#35): the containment operations read the containment of their
+   * receiver class ({@code eAllContents()} and {@code eResource()} of any class); the shorthand
+   * {@code #…#} reads like its long form. The constraint is not forced to a full evaluation.
+   */
+  @ParameterizedTest(name = "{0}")
+  @CsvSource(
+      delimiterString = "=>",
+      textBlock =
+          """
+          context edge::Item inv: self.introspect().eContainer().notEmpty()            => Item
+          context edge::Item inv: self.introspect().eContainingFeature().notEmpty()    => Item
+          context edge::Root inv: self.introspect().eContents().size() >= 0            => Root
+          context edge::Root inv: self.introspect().eContents().element().isEmpty()    => Root
+          context edge::Root inv: self.introspect().eAllContents().size() >= 0         => EObject
+          context edge::Item inv: self.introspect().eResource().notEmpty()             => EObject
+          context edge::Item inv: self.#eContainer()#.isEmpty() or true                => Item
+          context edge::Root inv: self.#eContents().any(m | m.eClass().abstract)#.isEmpty() => Root
+          context edge::Root inv: self.items.#eContainer()#.size() >= 0                => Item
+          """)
+  void containmentOperationsReadTheContainment(String constraint, String className) {
+    ReadSet rs = readSet(constraint);
+    EClass expected =
+        "EObject".equals(className) ? EcorePackage.Literals.EOBJECT : cls(className);
+    assertFalse(rs.requiresFullEvaluation(), constraint);
+    assertEquals(Set.of(expected), rs.containmentReads(), constraint);
+    assertTrue(rs.reflectiveFeatureReads().isEmpty(), constraint);
+  }
+
+  /** eGet(f)/eIsSet(f) read any feature of the receiver class: f is only known at runtime. */
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "context edge::Other inv: self.introspect().eGet(edge::Other.eStructuralFeatures.first())"
+            + ".size() <= 1",
+        "context edge::Other inv: self.#eIsSet(edge::Other.eStructuralFeatures.first())# or true"
+      })
+  void reflectiveOperationsReadEveryFeatureOfTheReceiverClass(String constraint) {
+    ReadSet rs = readSet(constraint);
+    assertFalse(rs.requiresFullEvaluation(), constraint);
+    assertEquals(Set.of(cls("Other")), rs.reflectiveFeatureReads(), constraint);
+    assertTrue(rs.containmentReads().isEmpty(), constraint);
+  }
+
+  /**
+   * eClass() and the navigation on Ecore objects read the registered metamodels, which do not
+   * change while Reactions run: no dependency. The model elements reached through element() are
+   * read normally.
+   */
+  @Test
+  void metamodelReadsAddNoDependency() {
+    ReadSet meta = readSet("context edge::Item inv: self.#eClass().name#.size() > 0");
+    assertFalse(meta.requiresFullEvaluation());
+    assertTrue(meta.typedFeatureReads().isEmpty(), meta.typedFeatureReads().toString());
+    assertTrue(meta.untypedFeatureReads().isEmpty());
+    assertTrue(meta.containmentReads().isEmpty());
+    assertEquals(Set.of(cls("Item")), meta.extensionTypes());
+
+    ReadSet element =
+        readSet(
+            "context edge::Item inv: self.#eContainer()#.oclAsType(edge::Root).items.size() >= 0");
+    assertEquals(Set.of(cls("Root")), element.typedFeatureReads().get("items"));
+  }
+
+  /** eIsProxy() depends on proxy resolution, which the change stream does not record. */
+  @Test
+  void proxyStateForcesFullEvaluation() {
+    assertTrue(
+        readSet("context edge::Item inv: not self.introspect().eIsProxy()")
+            .requiresFullEvaluation());
+  }
+
+  /** allDirectInstances()/allIndirectInstances() (#34) depend on the extension of the class. */
+  @Test
+  void directAndIndirectInstancesReadTheExtension() {
+    ReadSet direct = readSet("context edge::Root inv: edge::SubA.allDirectInstances().size() >= 0");
+    ReadSet indirect =
+        readSet("context edge::Root inv: edge::Item.allIndirectInstances().size() >= 0");
+    assertTrue(direct.extensionTypes().contains(cls("SubA")), direct.extensionTypes().toString());
+    assertTrue(indirect.extensionTypes().contains(cls("Item")));
+  }
+
+  /** A context list {A, B} (#34) is evaluated fully, over the extensions of its members. */
+  @Test
+  void contextListForcesFullEvaluation() {
+    ReadSet rs = readSet("context {edge::SubA, edge::SubB} inv: self.value > 0");
+    assertTrue(rs.requiresFullEvaluation());
+    assertTrue(rs.extensionTypes().containsAll(Set.of(cls("SubA"), cls("SubB"))));
+  }
+
+  /** The registered metamodels are fixed while Reactions run (#35): no dependency. */
+  @Test
+  void ecoreClassExtensionAddsNoDependency() {
+    ReadSet rs = readSet("context edge::Root inv: ecore::EPackage.allInstances().size() > 0");
+    assertFalse(rs.requiresFullEvaluation());
+    assertEquals(Set.of(cls("Root")), rs.extensionTypes());
+  }
+
+  /** closure() reads to any depth: the constraint is evaluated fully. */
+  @Test
+  void closureForcesFullEvaluation() {
+    assertTrue(
+        readSet("context edge::Item inv: self.closure(i | i.next).size() >= 0")
             .requiresFullEvaluation());
   }
 

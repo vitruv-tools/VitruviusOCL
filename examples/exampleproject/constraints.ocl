@@ -414,4 +414,134 @@ context family::Member inv selectAndRejectTagSumToTotal:
     + persons::Person.allInstances().reject(~, Tag = "Husband").size()
     == persons::Person.allInstances().size()
 
+-- ============================================================
+-- 17. Linguistic navigation: the Ecore meta-level of an element
+--     introspect() opens a mirror, element() leaves it again;
+--     x.#e1. … .en# is the shorthand for x.introspect().e1. … .en
+-- ============================================================
 
+context family::Member inv memberLivesInAFamily:
+  @severity CRITICAL
+  @message "{self.firstName} must be contained in a Family"
+  self.introspect().eContainer().element().forAll(f | f.oclIsKindOf(family::Family))
+
+context family::Member inv memberHasAFamilyRole:
+  @severity MAJOR
+  @message "{self.firstName} must be held by father, mother, sons or daughters"
+  self.#eContainingFeature().name#
+    .forAll(role | Set{"father", "mother", "sons", "daughters"}.includes(role))
+
+context family::Family inv simpsonsHaveFourMembers:
+  @severity MAJOR
+  @message "A family must contain exactly four members"
+  self.#eContents()#.size() == 4
+
+context family::FamilyRegister inv registerContainsOneFamilyAndItsMembers:
+  @severity INFO
+  @message "The register must contain one family and four members"
+  self.#eAllContents()#.size() == 5
+
+context family::Member inv memberIsOfClassMember:
+  @severity INFO
+  @message "{self.firstName} must be an instance of the class named 'Member'"
+  self.#eClass().name# == "Member"
+
+context family::Member inv memberIsStoredInAFile:
+  @severity INFO
+  @message "{self.firstName} must be stored in a resource"
+  self.introspect().eResource().notEmpty()
+
+context persons::Person inv everyAttributeOfAPersonIsSet:
+  @severity MAJOR
+  @message "{self.fullName}: every attribute must be set"
+  self.introspect().eClass().eAllAttributes.forAll(a | self.introspect().eIsSet(a))
+
+context persons::Person inv fullNameReadReflectively:
+  @severity MAJOR
+  @message "The first attribute of a Person (fullName) must not be empty"
+  self.introspect().eGet(persons::Person.eStructuralFeatures.first())
+    .oclAsType(String).forAll(n | n.length() > 0)
+
+-- ============================================================
+-- 18. Classes as values and class-level operations
+-- ============================================================
+
+context persons::PersonRegister inv twoMalesAndFourPersons:
+  @severity MAJOR
+  @message "The register must hold two Male persons and four persons in total"
+  persons::Male.allDirectInstances().size() == 2
+    and persons::Person.allIndirectInstances().size() == 4
+
+context persons::Person inv personIsAlwaysASubclass:
+  @severity MAJOR
+  @message "Person is abstract: {self.fullName} must be an instance of a subclass"
+  self.oclIsIndirectKindOf(persons::Person)
+
+context persons::PersonRegister inv personHasTwoSubclasses:
+  @severity INFO
+  @message "Person must have exactly the subclasses Male and Female"
+  persons::Person.oclAllSubtypes().size() == 2
+    and persons::Person.oclAllSubtypes().exists(c | c.name == "Female")
+
+context persons::Person inv typeOfAPersonIsMaleOrFemale:
+  @severity MAJOR
+  @message "{self.fullName} must be a Male or a Female"
+  self.oclType() == persons::Male or self.oclType() == persons::Female
+
+context family::FamilyRegister inv metamodelsAreRegistered:
+  @severity INFO
+  @message "The metamodel class 'Female' must be registered"
+  ecore::EClass.allInstances().exists(c | c.name == "Female")
+
+-- ============================================================
+-- 19. Context lists: one invariant for several classes
+-- ============================================================
+
+context {persons::Male, persons::Female} inv everyPersonHasAName:
+  @severity MAJOR
+  @message "Every Male and Female must have a non-empty full name"
+  self.fullName.length() > 0
+
+-- ============================================================
+-- 20. closure(): everything reachable by applying the body again and again
+-- ============================================================
+
+-- Starting from the family, closure() reaches its four members; the family itself belongs to
+-- the result only if the body reaches it again, which it does not
+context family::FamilyRegister inv fourMembersBelowTheFamilies:
+  @severity INFO
+  @message "The four members must be reachable below the families of the register"
+  self.introspect().eContents().closure(m | m.eContents()).size() == 4
+
+context family::Member inv ancestorsOfAMember:
+  @severity INFO
+  @message "{self.firstName}: above the family there must be exactly the register"
+  self.introspect().eContainer().closure(c | c.eContainer()).size() == 1
+
+-- ============================================================
+-- 21. Optional values: an unset EString is empty, operations pass it on
+-- ============================================================
+
+context family::Family inv familyNameInCapitals:
+  @severity MINOR
+  @message "The family name must be SIMPSON in capitals"
+  self.lastName.toUpper() == "SIMPSON"
+
+context persons::Person inv fullNameEndsWithSimpson:
+  @severity MINOR
+  @message "{self.fullName} must end with 'Simpson'"
+  self.fullName.matches(".* Simpson")
+
+-- ============================================================
+-- 22. Type-safe casts: a downcast may drop the element (?T?)
+-- ============================================================
+
+context persons::Person inv maleCastSucceedsOnlyForMales:
+  @severity MAJOR
+  @message "{self.fullName}: the cast to Male must succeed exactly for Male persons"
+  self.oclAsType(persons::Male).notEmpty() == self.oclIsKindOf(persons::Male)
+
+context family::Family inv sonsAreMembers:
+  @severity MINOR
+  @message "Every son must be a Member"
+  self.sons.oclAsType(family::Member).size() == self.sons.size()

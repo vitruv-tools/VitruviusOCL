@@ -13,7 +13,9 @@ package tools.vitruv.dsls.vitruvocl.lsp;
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.tree.ParseTree;
+import org.antlr.v4.runtime.tree.ParseTreeProperty;
 import org.antlr.v4.runtime.tree.TerminalNode;
+import tools.vitruv.dsls.vitruvocl.types.Type;
 
 /**
  * Locates the deepest parse-tree node that covers a given LSP cursor position.
@@ -94,6 +96,24 @@ final class NodeFinder {
       return ctx;
     }
 
+    return null;
+  }
+
+  /**
+   * Returns the type annotated on {@code node} or, if it has none, on its nearest annotated
+   * ancestor.
+   *
+   * @param node the node to start from, may be {@code null}
+   * @param nodeTypes the type annotations of the analysis
+   * @return the first annotated type, or {@code null} if no node on the path is annotated
+   */
+  static Type firstAnnotatedType(ParseTree node, ParseTreeProperty<Type> nodeTypes) {
+    for (ParseTree current = node; current != null; current = current.getParent()) {
+      Type type = nodeTypes.get(current);
+      if (type != null) {
+        return type;
+      }
+    }
     return null;
   }
 }

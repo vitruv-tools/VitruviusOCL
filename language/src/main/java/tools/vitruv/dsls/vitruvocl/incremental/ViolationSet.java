@@ -19,8 +19,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.eclipse.emf.ecore.EObject;
+import tools.vitruv.dsls.vitruvocl.compiler.EvaluationOutcome;
 import tools.vitruv.dsls.vitruvocl.evaluator.EvaluationVisitor.ViolationRecord;
-import tools.vitruv.dsls.vitruvocl.pipeline.EvaluationOutcome;
 
 /**
  * The current outcome of every constraint of a session, kept between transactions (building block
@@ -92,6 +92,11 @@ final class ViolationSet {
           .computeIfAbsent(new InstanceKey(record.instance()), k -> new ArrayList<>())
           .add(record);
     }
+  }
+
+  /** Forgets everything known about {@code constraint} (it was removed from the session). */
+  void remove(String constraint) {
+    states.remove(constraint);
   }
 
   /** Whether {@code constraint} currently has violations, or its last full evaluation failed. */

@@ -7,12 +7,15 @@
     <parent>
         <groupId>tools.vitruv</groupId>
         <artifactId>tools.vitruv.vitruvocl</artifactId>
-        <version>0.1.0-SNAPSHOT</version>
+        <version>4.0.3-SNAPSHOT</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
 
     <artifactId>tools.vitruv.vitruvocl.language</artifactId>
     <packaging>jar</packaging>
+
+    <name>VitruviusOCL Language</name>
+    <description>Parser, type checker and evaluator for VitruviusOCL constraints across the models of a Vitruvius VSUM</description>
 
     <properties>
         <!-- Note: maven.compiler.source/target below are actually overridden by the inherited
@@ -102,6 +105,13 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- Package dependency rules (ArchitectureTest) -->
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit</artifactId>
+            <scope>test</scope>
+        </dependency>
+
         <dependency>
             <groupId>org.eclipse.emf</groupId>
             <artifactId>org.eclipse.emf.ecore.xmi</artifactId>
@@ -177,7 +187,7 @@
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>build-helper-maven-plugin</artifactId>
-                <version>3.8.0</version>
+                <version>3.9.0</version>
                 <executions>
                     <execution>
                         <id>add-source</id>
@@ -222,7 +232,7 @@
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>
-                <version>3.7.0</version>
+                <version>3.8.0</version>
                 <configuration>
                     <mainClass>tools.vitruv.dsls.vitruvocl.cli.VitruvOclCli</mainClass>
                 </configuration>
