@@ -18,14 +18,6 @@
     <description>Parser, type checker and evaluator for VitruviusOCL constraints across the models of a Vitruvius VSUM</description>
 
     <properties>
-        <!-- Note: maven.compiler.source/target below are actually overridden by the inherited
-             maven.compiler.release=21 from the grandparent pom (tools.vitruv:parent:4.0.0), which
-             the compiler plugin prefers whenever both are configured. This module genuinely compiles
-             to Java 21 bytecode (record deconstruction patterns, switch pattern matching are used in
-             EvaluationVisitor/OCLElement/Value), so it cannot be downgraded to 17 without rewriting
-             that code. Consumers must run on JDK 21+. -->
-        <maven.compiler.source>17</maven.compiler.source>
-        <maven.compiler.target>17</maven.compiler.target>
         <!-- Tests tagged "slow" (the incremental oracle and other long-running sweeps) are skipped
              by default; the profile all-tests runs them too. -->
         <excludedTestGroups>slow</excludedTestGroups>
