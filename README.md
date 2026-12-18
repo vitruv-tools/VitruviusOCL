@@ -372,7 +372,7 @@ context family::Member inv:
 
 ### Prerequisites
 
-- Java 21+
+- Java 25+
 - Maven 3.9+ (or the included Maven wrapper `./mvnw`)
 - Node.js + npm (for VSCode extension packaging)
 - The Vitruvius framework with the constraint SPI (`tools.vitruv.framework.vsum` 4.0.2-SNAPSHOT or newer)
